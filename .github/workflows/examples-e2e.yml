@@ -1,105 +1,44 @@
+# Benchmark copy of garden-co/jazz's examples-e2e.yml at 06cdba24561c4eab2e5ddd6476f0089924109135.
+# Only the runner and the test step change.
+#
+# Upstream runs a `prepare` job and one "E2E <variant>" job per example variant,
+# each running dev/examples-e2e/run.mjs <variant> (stage, install, build, then
+# `pnpm test:e2e` = `playwright test` in the staged app). Here one job does
+# prepare's steps and the e2e job's steps once, the harness stages, installs and
+# builds every variant (run.mjs's runVariant with skipE2E, as upstream's harness
+# minus its test phase), and Boba runs each variant's Playwright suite with the
+# environment the harness gives `pnpm test:e2e`.
+#
+# The packages under test are the exact ones upstream's release candidate run
+# 46798327270 tested: release-artifacts.yml run 46798321803 of the same commit.
 name: Examples E2E
 
-# Runs dev/examples-e2e/run.mjs against every hero example variant, blocking
-# the changesets release PR if any variant fails to install outside the
-# workspace from the packed packages, build for production, start, or pass its
-# Playwright suite against the production server. The variants are the tested
-# environment matrix (dev/examples-e2e/variants.mjs).
-#
-# Trigger: a changesets-managed release pull request targeting `release` (in
-# practice changesets-release-pr dispatches this workflow on
-# `changeset-release/release`, because the bot's PR events stop at
-# action_required), plus manual dispatch for ad-hoc runs. Ordinary pull
-# requests are skipped.
-#
-# Shape: the `prepare` job produces the three package tarballs (jazz-tools,
-# jazz-napi, jazz-wasm) and the linux-x64 NAPI binary. The `e2e` matrix then
-# downloads those and runs the harness per variant.
-#
-# Where the packages come from:
-# - Release runs (the Version Packages head) do not build. They wait for the
-#   release preview run on the same commit and download its assembled
-#   packages: the exact bytes publish-jazz-tools-alpha.yml later publishes.
-# - Manual dispatches build release WASM and NAPI from their own tree on 16
-#   vCPUs (`build:examples-e2e`). A dispatch can instead test a given preview
-#   run's packages with `preview_run_id`.
-#
 on:
-  pull_request:
-    branches: [release]
-  # The release candidate gate (release-candidate.yml) tests the packages of
-  # the release-artifacts run it verified: no wait, no build.
-  workflow_call:
-    inputs:
-      artifacts_run_id:
-        description: "A release-artifacts.yml run (or the calling run) holding pkg-jazz-tools, pkg-jazz-wasm and pkg-jazz-napi for this commit."
-        required: true
-        type: string
   workflow_dispatch:
     inputs:
-      variant:
-        description: "Single variant to run (omit for all of them)"
-        required: false
-        type: string
-      preview_run_id:
-        description: "Test this release preview run's packages instead of building (optional)"
-        required: false
-        type: string
-
-concurrency:
-  # Called, github.workflow is the caller's: one group per calling run.
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}${{ inputs.artifacts_run_id && format('-{0}', github.run_id) || '' }}
-  cancel-in-progress: true
+      turbo:
+        description: "Run on Boba Turbo (otherwise Boba Standard)"
+        type: boolean
+        default: false
 
 env:
   # A variant may pin its own pnpm via `packageManager`; without this,
   # Corepack prompts on first download and the non-TTY CI run aborts.
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
+  ARTIFACTS_RUN_ID: "46798321803"
+  ARTIFACTS_REPO: garden-co/jazz
+  ARTIFACTS_SHA: 06cdba24561c4eab2e5ddd6476f0089924109135
 
 jobs:
-  prepare:
-    # On PR events, only fire on the changesets release PR. Manual dispatch is
-    # always allowed (handy for testing a variant in isolation).
-    if: ${{ inputs.artifacts_run_id != '' || github.event_name == 'workflow_dispatch' || github.head_ref == 'changeset-release/release' }}
-    # Reusing the preview only waits and downloads, so it needs no build runner;
-    # its timeout covers waiting for a preview that has just been dispatched.
-    runs-on: ${{ (inputs.artifacts_run_id != '' || github.ref == 'refs/heads/changeset-release/release' || github.head_ref == 'changeset-release/release' || (github.event_name == 'workflow_dispatch' && inputs.preview_run_id != '')) && 'blacksmith-4vcpu-ubuntu-2404' || 'blacksmith-16vcpu-ubuntu-2404' }}
-    timeout-minutes: ${{ (inputs.artifacts_run_id != '' || github.ref == 'refs/heads/changeset-release/release' || github.head_ref == 'changeset-release/release' || (github.event_name == 'workflow_dispatch' && inputs.preview_run_id != '')) && 70 || 30 }}
+  e2e:
+    name: E2E (every variant, on Boba)
+    runs-on: coldtea-boba
+    timeout-minutes: 45
     permissions:
       actions: read
       contents: read
-    env:
-      REUSE_PREVIEW: ${{ inputs.artifacts_run_id != '' || github.ref == 'refs/heads/changeset-release/release' || github.head_ref == 'changeset-release/release' || (github.event_name == 'workflow_dispatch' && inputs.preview_run_id != '') }}
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-
-      - name: Validate workflow_dispatch variant
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.variant != '' }}
-        env:
-          VARIANT: ${{ inputs.variant }}
-        run: |
-          node --input-type=module -e '
-            import { findVariant } from "./dev/examples-e2e/variants.mjs";
-            if (!findVariant(process.env.VARIANT)) {
-              console.log(`::error::Unknown variant ${process.env.VARIANT}`);
-              process.exit(1);
-            }'
-
-      - name: Validate workflow_dispatch preview run
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_run_id != '' }}
-        env:
-          PREVIEW_RUN_ID: ${{ inputs.preview_run_id }}
-        run: |
-          if [[ ! "$PREVIEW_RUN_ID" =~ ^[0-9]+$ ]]; then
-            echo "::error::preview_run_id must be a workflow run ID, got '$PREVIEW_RUN_ID'"
-            exit 1
-          fi
-
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable
-        if: env.REUSE_PREVIEW != 'true'
-        with:
-          toolchain: 1.100.0
-          targets: wasm32-unknown-unknown
 
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
@@ -121,58 +60,30 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # Same pinned, version-validated installer as the shipped package build.
-      - uses: ./.github/actions/install-rust-tool
-        if: env.REUSE_PREVIEW != 'true'
-        with:
-          tool: wasm-pack@0.13.1
-
-      - name: Build release artifacts and packages
-        if: env.REUSE_PREVIEW != 'true'
-        run: pnpm run build:examples-e2e
-
-      - name: Verify package artifact hand-off
-        if: env.REUSE_PREVIEW != 'true'
-        run: node dev/artifacts/verify-package-artifacts.mjs
-
-      - name: Wait for the release preview of this commit
-        id: preview
-        if: env.REUSE_PREVIEW == 'true' && inputs.artifacts_run_id == ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-          HEAD_BRANCH: ${{ github.head_ref || github.ref_name }}
-          PREVIEW_RUN_ID: ${{ inputs.preview_run_id }}
-        run: node dev/scripts/await-release-preview.mjs
-
-      # Supply-chain rule: a caller's artifacts run must have built this very
-      # commit. (A looked-up or pinned preview run is checked the same way by
-      # await-release-preview.mjs.)
+      # Supply-chain rule: the artifacts run must have built this commit's tree
+      # (upstream's commit; this branch only changes .github/workflows).
       - name: Require the given artifacts run to have built this commit
-        if: inputs.artifacts_run_id != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          RUN_ID: ${{ inputs.artifacts_run_id }}
-          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          REPO: ${{ env.ARTIFACTS_REPO }}
+          RUN_ID: ${{ env.ARTIFACTS_RUN_ID }}
+          EXPECTED_SHA: ${{ env.ARTIFACTS_SHA }}
           WORKFLOWS: release-artifacts.yml,release-candidate.yml
         run: node dev/scripts/require-run-commit.mjs
 
       # Not actions/download-artifact: a GitHub artifact-service "Server Error"
       # failed a release gate here once (RC 44567203253), and it doesn't retry.
       - name: Download the release preview's packages
-        if: env.REUSE_PREVIEW == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.artifacts_run_id || steps.preview.outputs.run_id }}
+          RUN_ID: ${{ env.ARTIFACTS_RUN_ID }}
         run: |
           set -euo pipefail
           fetch() {
             local name=$1 dest=$2 tmp
             for attempt in 1 2 3 4 5; do
               tmp=$(mktemp -d)
-              if gh run download "${RUN_ID}" -R "${GITHUB_REPOSITORY}" -n "${name}" -D "${tmp}"; then
+              if gh run download "${RUN_ID}" -R "${ARTIFACTS_REPO}" -n "${name}" -D "${tmp}"; then
                 cp -a "${tmp}/." "${dest}/"
                 return 0
               fi
@@ -201,100 +112,12 @@ jobs:
           ls -la "$GITHUB_WORKSPACE/_e2e-state/tarballs"
 
       - name: Verify packed preview jazz-napi and stage its Linux binary
-        # The same packed-payload check publish runs. The staged variants cannot
-        # install the unpublished @garden-co/jazz-napi-* platform packages, so
-        # the harness copies this binary into them after checking that its
-        # fingerprint matches the packed loader.
-        if: env.REUSE_PREVIEW == 'true'
         run: |
           node dev/artifacts/verify-packed-napi.mjs "$(ls "$GITHUB_WORKSPACE"/_e2e-state/tarballs/jazz-napi-*.tgz)"
           cp crates/jazz-napi/npm/linux-x64-gnu/jazz-napi.linux-x64-gnu.node crates/jazz-napi/
           node -e 'require("./crates/jazz-napi")'
 
-      - name: Upload prebuilt artifacts
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: examples-e2e-build-state
-          # Tarballs feed `--tarball-dir`; the NAPI binary is copied into each
-          # installed jazz-napi after its fingerprint is checked. Only the
-          # runners' linux-x64 binary: a release's packages carry every
-          # platform's (about 195 MB), which every variant job downloaded.
-          path: |
-            _e2e-state/tarballs/**
-            crates/jazz-napi/jazz-napi.linux-x64-gnu.node
-          if-no-files-found: error
-          retention-days: 1
-
-  e2e:
-    needs: prepare
-    name: E2E ${{ matrix.variant }}
-    if: ${{ inputs.artifacts_run_id != '' || github.event_name == 'workflow_dispatch' || github.head_ref == 'changeset-release/release' }}
-    runs-on: blacksmith-4vcpu-ubuntu-2404
-    timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        # Keep in sync with dev/examples-e2e/variants.mjs (checked by
-        # dev/gates/test/examples-e2e.test.mjs).
-        variant:
-          - band-chat
-          - band-chat-hono
-          - band-chat-hono-encrypted
-          - jamazon
-          - stage-plan-sveltekit
-          - stage-plan-effect
-          - jamazon-warehouse
-          - wequencer
-          - band-book
-          - poster-shop
-          - record-player
-          - music-agent
-          - music-agent-hono
-          - auth-betterauth-chat
-          - big-label
-    steps:
-      - name: Skip if variant doesn't match dispatch filter
-        id: filter
-        if: github.event_name == 'workflow_dispatch' && inputs.variant != '' && inputs.variant != matrix.variant
-        run: echo "skip=1" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
-        if: steps.filter.outputs.skip != '1'
-
-      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
-        if: steps.filter.outputs.skip != '1'
-        with:
-          node-version-file: .nvmrc
-
-      - run: corepack enable
-        if: steps.filter.outputs.skip != '1'
-
-      - name: Get pnpm store directory
-        id: pnpm-store
-        if: steps.filter.outputs.skip != '1'
-        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-
-      - name: Cache pnpm store
-        if: steps.filter.outputs.skip != '1'
-        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
-        with:
-          path: ${{ steps.pnpm-store.outputs.path }}
-          key: examples-e2e-pnpm-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-          restore-keys: |
-            examples-e2e-pnpm-${{ runner.os }}-
-
-      - run: pnpm install --frozen-lockfile
-        if: steps.filter.outputs.skip != '1'
-
-      - name: Restore prebuilt artifacts
-        if: steps.filter.outputs.skip != '1'
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8
-        with:
-          name: examples-e2e-build-state
-          path: .
-
       - name: Cache Playwright browsers
-        if: steps.filter.outputs.skip != '1'
         uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5
         with:
           path: ~/.cache/ms-playwright
@@ -303,46 +126,141 @@ jobs:
             playwright-${{ runner.os }}-
 
       - name: Install Playwright browsers
-        if: steps.filter.outputs.skip != '1'
         run: pnpm exec playwright install chromium --with-deps
 
-      - name: Run the examples E2E harness
-        if: steps.filter.outputs.skip != '1'
-        # `--keep` retains the staged variant so the step below can upload
-        # Playwright traces on failure.
-        run: node dev/examples-e2e/run.mjs ${{ matrix.variant }} --tarball-dir "$GITHUB_WORKSPACE/_e2e-state/tarballs" --verbose --keep
-
-      - name: Upload Playwright traces on failure
-        if: failure() && steps.filter.outputs.skip != '1'
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
-        with:
-          name: playwright-traces-${{ matrix.variant }}
-          path: /tmp/examples-e2e-${{ matrix.variant }}-*/app/test-results/**
-          if-no-files-found: ignore
-          retention-days: 7
-
-  # The release gate (dev/scripts/release-test-gate.mjs) counts a successful
-  # run of this workflow. A dispatch filtered to one variant skips the others,
-  # and skipped matrix jobs read as success, so a filtered run must fail here
-  # rather than stand in for the whole matrix.
-  all-variants:
-    name: Every variant ran
-    needs: [prepare, e2e]
-    if: ${{ always() && (inputs.artifacts_run_id != '' || github.event_name == 'workflow_dispatch' || github.head_ref == 'changeset-release/release') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Require the full matrix
+      # Upstream's harness step minus its test phase, for every variant at once:
+      # runVariant(variant, { skipE2E: true, keep: true }) stages, installs and
+      # builds each variant, then `pnpm exec playwright install chromium` in it,
+      # as the harness does before its tests. The variants go in e2e-staged/
+      # (Boba runs configs inside the checkout) instead of the OS temp folder,
+      # with the checkout's lockfile out of the way while they build, so a
+      # variant still finds only its own lockfile, as in a temp folder.
+      # Each variant's test environment (the harness's build environment plus
+      # JAZZ_E2E_PROD=1 and JAZZ_E2E_DISABLE_AUTH_RATE_LIMIT=1) goes in
+      # e2e.env beside it. e2e-staged/node_modules/.bin/playwright runs the
+      # Playwright of the variant whose config Boba passes, with that
+      # environment, as `pnpm test:e2e` in the variant would.
+      - name: Stage, install and build every variant
+        id: stage
         env:
-          PREPARE: ${{ needs.prepare.result }}
-          E2E: ${{ needs.e2e.result }}
-          FILTER: ${{ github.event_name == 'workflow_dispatch' && inputs.variant || '' }}
+          TARBALL_DIR: ${{ github.workspace }}/_e2e-state/tarballs
         run: |
-          if [ -n "$FILTER" ]; then
-            echo "::error::This run tested only $FILTER, so it does not count as an Examples E2E pass."
-            exit 1
-          fi
-          if [ "$PREPARE" != success ] || [ "$E2E" != success ]; then
-            echo "::error::prepare=$PREPARE e2e=$E2E"
-            exit 1
-          fi
+          set -euo pipefail
+          node --input-type=module <<'EOF'
+          import cp from "node:child_process";
+          import fs from "node:fs";
+          import os from "node:os";
+          import path from "node:path";
+          import { syncBuiltinESMExports } from "node:module";
+
+          const checkout = process.env.GITHUB_WORKSPACE;
+          const staged = path.join(checkout, "e2e-staged");
+          fs.mkdirSync(path.join(staged, "node_modules", ".bin"), { recursive: true });
+          os.tmpdir = () => staged;
+          const buildEnv = new Map();
+          const spawn = cp.spawn;
+          cp.spawn = (cmd, args, options) => {
+            if (cmd === "pnpm" && args[0] === "build") buildEnv.set(options.cwd, options.env);
+            return spawn(cmd, args, options);
+          };
+          syncBuiltinESMExports();
+          const { runVariant } = await import(path.join(checkout, "dev/examples-e2e/run.mjs"));
+          const { VARIANTS } = await import(path.join(checkout, "dev/examples-e2e/variants.mjs"));
+
+          const lockfile = path.join(checkout, "pnpm-lock.yaml");
+          const hidden = `${lockfile}.hidden`;
+          fs.renameSync(lockfile, hidden);
+          const results = new Map();
+          try {
+            const queue = [...VARIANTS];
+            const width = Math.min(queue.length, os.availableParallelism());
+            console.log(`Staging ${queue.length} variants, ${width} at a time`);
+            await Promise.all(
+              Array.from({ length: width }, async () => {
+                for (let variant; (variant = queue.shift()); ) {
+                  const result = await runVariant(variant, {
+                    tarballDir: process.env.TARBALL_DIR,
+                    keep: true,
+                    verbose: false,
+                    skipE2E: true,
+                  });
+                  const timing = result.phases.map((p) => `${p.name}=${(p.ms / 1000).toFixed(1)}s`).join(" ");
+                  console.log(`${result.ok ? "✔" : "✘"} ${variant.name} ${timing}`);
+                  if (!result.ok) console.log(String(result.error?.message ?? result.error));
+                  results.set(variant.name, result);
+                }
+              }),
+            );
+          } finally {
+            fs.renameSync(hidden, lockfile);
+          }
+          if ([...results.values()].some((result) => !result.ok)) process.exit(1);
+
+          const quote = (value) => `'${String(value).replaceAll("'", `'\\''`)}'`;
+          const configs = new Map();
+          for (const variant of VARIANTS) {
+            const { workDir } = results.get(variant.name);
+            const appDir = path.join(workDir, "app");
+            cp.execFileSync("pnpm", ["exec", "playwright", "install", "chromium"], { cwd: appDir, stdio: "inherit" });
+            const env = {
+              ...buildEnv.get(appDir),
+              JAZZ_E2E_PROD: "1",
+              JAZZ_E2E_DISABLE_AUTH_RATE_LIMIT: "1",
+              CI: process.env.CI ?? "1",
+            };
+            const own = Object.entries(env).filter(([key, value]) => process.env[key] !== value);
+            fs.writeFileSync(path.join(workDir, "e2e.env"), own.map(([key, value]) => `export ${key}=${quote(value)}\n`).join(""));
+            const config = fs.readdirSync(appDir).find((file) => /^playwright\.config\.[cm]?[jt]s$/.test(file));
+            configs.set(variant.name, path.relative(checkout, path.join(appDir, config)));
+          }
+
+          // The longest suite leads the first step; a step takes 10 suites at most.
+          const order = ["band-chat-hono-encrypted", ...VARIANTS.map((v) => v.name).filter((n) => n !== "band-chat-hono-encrypted")];
+          const groups = [order.slice(0, 10), order.slice(10)];
+          const dispatcher = [
+            "#!/usr/bin/env bash",
+            "config=; previous=",
+            'for arg in "$@"; do',
+            '  case "$previous" in -c|--config) config=$arg ;; esac',
+            '  case "$arg" in --config=*) config=${arg#--config=} ;; esac',
+            "  previous=$arg",
+            "done",
+            `app=$(dirname "\${config:-${path.join(checkout, configs.get(order[0]))}}")`,
+            '[ -f "$app/../e2e.env" ] && . "$app/../e2e.env"',
+            'exec "$app/node_modules/.bin/playwright" "$@"',
+            "",
+          ].join("\n");
+          fs.writeFileSync(path.join(staged, "node_modules", ".bin", "playwright"), dispatcher, { mode: 0o755 });
+          fs.writeFileSync(path.join(staged, "package.json"), '{ "private": true }\n');
+
+          const out = [];
+          groups.forEach((names, index) => {
+            const [lead, ...rest] = names;
+            out.push(`lead${index + 1}=${configs.get(lead)}`);
+            const suites = rest.map((name) => `- name: ${name}\n  config: ${configs.get(name)}`).join("\n");
+            out.push(`suites${index + 1}<<SUITES_EOF\n${suites}\nSUITES_EOF`);
+          });
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, out.join("\n") + "\n");
+          console.log(out.join("\n"));
+          EOF
+
+      - name: Run the examples' Playwright suites on Boba (1 of 2)
+        uses: coldteadotai/boba@v1
+        with:
+          working-directory: e2e-staged
+          config: ${{ steps.stage.outputs.lead1 }}
+          suites: ${{ steps.stage.outputs.suites1 }}
+          turbo: ${{ inputs.turbo }}
+          fail-fast: false
+          check-name: Boba (examples 1 of 2)
+
+      - name: Run the examples' Playwright suites on Boba (2 of 2)
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
+        uses: coldteadotai/boba@v1
+        with:
+          working-directory: e2e-staged
+          config: ${{ steps.stage.outputs.lead2 }}
+          suites: ${{ steps.stage.outputs.suites2 }}
+          turbo: ${{ inputs.turbo }}
+          fail-fast: false
+          check-name: Boba (examples 2 of 2)
