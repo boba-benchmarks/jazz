@@ -1,13 +1,24 @@
 # Benchmark copy of garden-co/jazz's ci-suite.yml at 06cdba24561c4eab2e5ddd6476f0089924109135.
-# Only the runner and the test step change.
+# Only the runner and the test steps change.
 #
 # Upstream's test-ts job runs seven partitions of
 # `node dev/gates/local-ci-equivalent.mjs --ci-partition typescript-*`. This
-# copy keeps the job's setup and the partitions' build steps, and runs the
-# Vitest browser-mode suite they share, jazz-tools' vitest.config.browser.ts
-# (upstream's browser-1 and browser-2 partitions run it as --shard=1/2 and
-# --shard=2/2), on Boba. The other partitions (Node suites, node --test
-# scripts, typechecks, cargo checks) are not here.
+# copy is its two browser partitions, typescript-browser-1 and
+# typescript-browser-2, as one job: the same setup and build steps, then every
+# suite those two partitions run (dev/gates/run-ts-tests.sh, shards browser-1
+# and browser-2):
+#
+# - Vitest browser mode, on Boba: jazz-tools' vitest.config.browser.ts (upstream
+#   splits it --shard=1/2 and --shard=2/2), and the vitest.config.browser.ts of
+#   band-chat-nextjs-betterauth, record-player-next-betterauth and
+#   auth-workos-chat.
+# - Playwright, on Boba: the inspector's playwright.config.ts.
+# - On the runner, as upstream runs them: jazz-tools' test:browser:storage-quota
+#   (two Vitest runs that each name one file; the config runs those files only
+#   when the command line names them) and test:browser:transport (node --test).
+#
+# The other partitions (Node suites, node --test scripts, typechecks, cargo
+# checks) are not here.
 name: CI suite
 
 on:
@@ -23,7 +34,7 @@ env:
 
 jobs:
   test-ts:
-    name: test-ts (jazz-tools browser suite, on Boba)
+    name: test-ts (browser-1 and browser-2, on Boba)
     runs-on: coldtea-boba
     timeout-minutes: 45
     container:
@@ -74,11 +85,47 @@ jobs:
           echo "JAZZ_TEST_SEALED_TOOLS_DIST=1" >> "${GITHUB_ENV}"
           echo "JAZZ_TEST_SEALED_INSPECTOR_DIST=1" >> "${GITHUB_ENV}"
 
-      - name: Run jazz-tools' browser suite on Boba
+      # browser-1's two lanes and the first half of browser-2's: every Vitest
+      # browser-mode config the two shards run.
+      - name: Run the Vitest browser suites on Boba
         uses: coldteadotai/boba@v1
         with:
           framework: vitest
-          config: packages/jazz-tools/vitest.config.browser.ts
+          config: >-
+            packages/jazz-tools/vitest.config.browser.ts
+            examples/band-chat/apps/nextjs-betterauth/vitest.config.browser.ts
+            examples/record-player/apps/next-betterauth/vitest.config.browser.ts
+            examples/auth-workos-chat/vitest.config.browser.ts
+          outputs: |
+            examples/band-chat/apps/nextjs-betterauth/.vitest/attachments
           turbo: ${{ inputs.turbo }}
           fail-fast: false
-          check-name: Boba (test-ts browser)
+          check-name: Boba (test-ts browser, Vitest)
+      # browser-1: the inspector's test:browser, scripts/test-browser.mjs, which
+      # runs `pnpm exec playwright test --config playwright.config.ts` here.
+      - name: Run the inspector's Playwright suite on Boba
+        uses: coldteadotai/boba@v1
+        with:
+          framework: playwright
+          command: pnpm exec playwright test
+          working-directory: packages/inspector
+          turbo: ${{ inputs.turbo }}
+          fail-fast: false
+          check-name: Boba (test-ts browser, inspector)
+      # browser-2's lane ends with these two, through the same environment
+      # filter run-ts-tests.sh starts its lanes with.
+      - name: jazz-tools storage-quota browser receipts
+        run: bash dev/gates/with-test-env.sh bash -c "pnpm --filter jazz-tools run test:browser:storage-quota"
+      - name: jazz-tools browser transport harness
+        run: bash dev/gates/with-test-env.sh bash -c "pnpm --filter jazz-tools run test:browser:transport"
+      - name: Upload BandChat failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: band-chat-browser-failure-screenshots
+          # This fixture renders synthetic users and rooms; do not broaden to
+          # browser traces, storage profiles, or arbitrary application captures.
+          path: examples/band-chat/apps/nextjs-betterauth/.vitest/attachments/failure-screenshots/band-chat.test.tsx/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
+          retention-days: 7
