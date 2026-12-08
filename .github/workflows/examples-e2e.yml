@@ -228,6 +228,14 @@ jobs:
           const staged = path.join(checkout, "e2e-staged");
           fs.mkdirSync(path.join(staged, "node_modules", ".bin"), { recursive: true });
           os.tmpdir = () => staged;
+          // The harness stages in a randomly named folder. Boba remembers how
+          // long a suite takes by its config path, so the folder gets the same
+          // name on every run.
+          fs.mkdtempSync = (prefix) => {
+            const dir = `${prefix}boba`;
+            fs.mkdirSync(dir);
+            return dir;
+          };
           const buildEnv = new Map();
           const spawn = cp.spawn;
           cp.spawn = (cmd, args, options) => {
