@@ -24,6 +24,7 @@ jobs:
   # partitions run (dev/gates/local-ci-equivalent.mjs, then
   # dev/gates/run-ts-tests.sh's browser-1 and browser-2 shards).
   test-ts-browser:
+    environment: ${{ inputs.trusted-cache && inputs.sccache-write && 'turbo-remote-cache' || '' }}
     name: test-ts (typescript-browser)
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'coldtea-boba-outside' || 'coldtea-boba' }}
     timeout-minutes: 20
@@ -75,6 +76,13 @@ jobs:
           key: jazz-native-builds-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock', 'rust-toolchain.toml', '.cargo/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json', 'crates/**', 'vendor/**', 'dev/artifacts/*.mjs', 'packages/jazz-tools/src/types/jazz-wasm.d.ts') }}
           restore-keys: |
             jazz-native-builds-v1-${{ runner.os }}-${{ runner.arch }}-
+      - name: Cache the Rust compile cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/sccache-local
+          key: sccache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: |
+            sccache-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
       - uses: ./.github/actions/setup-blacksmith
         with:
           sccache-s3: ${{ inputs.trusted-cache && (inputs.sccache-write && vars.SCCACHE_TRUSTED_WRITER_AWS_ROLE_ARN != '' || !inputs.sccache-write && vars.SCCACHE_PR_READER_AWS_ROLE_ARN != '') }}
