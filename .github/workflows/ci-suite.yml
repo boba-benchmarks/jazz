@@ -24,7 +24,6 @@ jobs:
   # partitions run (dev/gates/local-ci-equivalent.mjs, then
   # dev/gates/run-ts-tests.sh's browser-1 and browser-2 shards).
   test-ts-browser:
-    environment: ${{ inputs.trusted-cache && inputs.sccache-write && 'turbo-remote-cache' || '' }}
     name: test-ts (typescript-browser)
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'coldtea-boba-outside' || 'coldtea-boba' }}
     timeout-minutes: 20
