@@ -72,7 +72,8 @@ runs:
       run: |
         set -euo pipefail
         socket="${RUNNER_TEMP}/sccache-server.sock"
-        cache_dir="${RUNNER_TEMP}/sccache-local"
+        # Boba keeps /__w/_boba-cache on the machine from one run to the next.
+        cache_dir="/__w/_boba-cache/sccache"
         mkdir -p "${cache_dir}"
         echo "RUSTC_WRAPPER=sccache" >> "${GITHUB_ENV}"
         echo "SCCACHE_BASEDIRS=${GITHUB_WORKSPACE}" >> "${GITHUB_ENV}"
