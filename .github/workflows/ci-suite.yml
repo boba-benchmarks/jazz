@@ -129,7 +129,6 @@ jobs:
         with:
           framework: playwright
           command: pnpm exec playwright test
-          config: playwright.config.ts
           working-directory: packages/inspector
           turbo: ${{ inputs.turbo }}
           fail-fast: false
