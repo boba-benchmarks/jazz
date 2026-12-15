@@ -1,0 +1,489 @@
+{
+  "schemaLayoutVersion": 11,
+  "columnTypeCases": [
+    {
+      "name": "integer",
+      "columnType": { "type": "Integer" },
+      "nullable": false,
+      "hash": "3841e722367ab90654ea70c824374b3a1289192f9f4bc89865f67324a3369695"
+    },
+    {
+      "name": "bigint",
+      "columnType": { "type": "BigInt" },
+      "nullable": false,
+      "hash": "e44a520529ec5fbccb3ab1fd23a4ebb980b5a980a7348202700b6ca0e054d849"
+    },
+    {
+      "name": "double",
+      "columnType": { "type": "Double" },
+      "nullable": false,
+      "hash": "d2a4dedd98f69da28ffc9795647db6d58161e10109117f482840c58c399d361d"
+    },
+    {
+      "name": "boolean",
+      "columnType": { "type": "Boolean" },
+      "nullable": false,
+      "hash": "9de1a5cd5ce5fdc88a0694cb26f91323cc99e87093ed944f3c8da473586ca065"
+    },
+    {
+      "name": "text",
+      "columnType": { "type": "Text" },
+      "nullable": false,
+      "hash": "b25bd7d8e7cab3fba07bcfb59e6b6615dfcb67976efeab8dac17c4f1f8f60645"
+    },
+    {
+      "name": "json",
+      "columnType": { "type": "Json" },
+      "nullable": false,
+      "hash": "68c64b6098c6626029f650b028df2d2e033db412bdf7a1c14d988b0c2881618e"
+    },
+    {
+      "name": "enum",
+      "columnType": { "type": "Enum", "variants": ["draft", "active", "archived"] },
+      "nullable": false,
+      "hash": "6b920d6cdc1f6332ab04bc17dad57676b858eb35950170d3d1d82d3bf1e38f80"
+    },
+    {
+      "name": "enum-reordered",
+      "columnType": { "type": "Enum", "variants": ["active", "draft", "archived"] },
+      "nullable": false,
+      "hash": "d8269ce5914aef59043ae907325f760e3a3bf587ff5dea6c41796acfbb8b5178"
+    },
+    {
+      "name": "timestamp",
+      "columnType": { "type": "Timestamp" },
+      "nullable": false,
+      "hash": "83521c52eeb944500710efac0bb38238d42c9587f9f4fb82c9e848f307a486f0"
+    },
+    {
+      "name": "uuid",
+      "columnType": { "type": "Uuid" },
+      "nullable": false,
+      "hash": "7d0681b27e552b4bc8baf67157978265e00c61c266cce7b51912957f36107d6f"
+    },
+    {
+      "name": "bytea",
+      "columnType": { "type": "Bytea" },
+      "nullable": false,
+      "hash": "80f5be45d6a250c7fbea01e00f719d73cdbd0cfb6c328bebd1dd6e478c7c6ab8"
+    },
+    {
+      "name": "array",
+      "columnType": { "type": "Array", "element": { "type": "Uuid" } },
+      "nullable": false,
+      "hash": "132e55902913f424d24f1f39e492eb67675d863b2d399b192942b242981074b1"
+    },
+    {
+      "name": "row",
+      "columnType": {
+        "type": "Row",
+        "columns": [
+          { "name": "count", "column_type": { "type": "Integer" }, "nullable": false },
+          { "name": "note", "column_type": { "type": "Text" }, "nullable": true }
+        ]
+      },
+      "nullable": false,
+      "hash": "6bd5a76c3180dbdae4462c5754cd89f26978f7995b0ca2056ccd4fe5a8b01a1a"
+    },
+    {
+      "name": "nullable-text",
+      "columnType": { "type": "Text" },
+      "nullable": true,
+      "hash": "03f40065c3462df46fdbc42aa03a47f861a0cf6696eeb9699061cf22f6163a05"
+    },
+    {
+      "name": "nested-composite",
+      "columnType": {
+        "type": "Array",
+        "element": {
+          "type": "Row",
+          "columns": [
+            { "name": "path", "column_type": { "type": "Text" }, "nullable": false },
+            {
+              "name": "entries",
+              "column_type": {
+                "type": "Array",
+                "element": {
+                  "type": "Row",
+                  "columns": [
+                    { "name": "score", "column_type": { "type": "Double" }, "nullable": false },
+                    {
+                      "name": "kind",
+                      "column_type": { "type": "Enum", "variants": ["a", "b"] },
+                      "nullable": true
+                    }
+                  ]
+                }
+              },
+              "nullable": false
+            }
+          ]
+        }
+      },
+      "nullable": false,
+      "hash": "c9c736f378a195dd4cfe1ed3427c6df323624e87d153b65e7bc55cb0da263382"
+    }
+  ],
+  "defaultCases": [
+    {
+      "columnType": {
+        "type": "Integer"
+      },
+      "default": {
+        "type": "Integer",
+        "value": -2147483648
+      },
+      "hash": "524e323811a6483baca1dd1c4215891d312816df8a146aa254b70a09bb2462dd",
+      "name": "integer-min",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Integer"
+      },
+      "default": {
+        "type": "Integer",
+        "value": 2147483647
+      },
+      "hash": "cd05b1fe4a25e5d5db5933dbdf7cadf58d16694d9c3981506b28061943cacf2c",
+      "name": "integer-max",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "BigInt"
+      },
+      "default": {
+        "type": "BigInt",
+        "value": "-9223372036854775808"
+      },
+      "hash": "f2a5cd11289e16522a8ad0597dfb4d7df3f99a3a7446b59a200f6ecdcce407db",
+      "name": "bigint-min",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "BigInt"
+      },
+      "default": {
+        "type": "BigInt",
+        "value": "9223372036854775807"
+      },
+      "hash": "a4bb78c660f436c554eaf4e8e11985c16cbf510e822f7fd206e3309acce22e5e",
+      "name": "bigint-max",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Double"
+      },
+      "default": {
+        "type": "Double",
+        "value": -12.5
+      },
+      "hash": "729846a8da714d63d6eb0fd8402721b0a18ce806c357cb54d990c364ef4eae5c",
+      "name": "double",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Boolean"
+      },
+      "default": {
+        "type": "Boolean",
+        "value": false
+      },
+      "hash": "b597fd1280f69be1e38d6185a17dcceff1a9d28ff511e62b6db5b12d7240dbb5",
+      "name": "boolean-false",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Text"
+      },
+      "default": {
+        "type": "Text",
+        "value": "café 🌿"
+      },
+      "hash": "4b089ec7cc0bb857acabbd68d87f53fd0133eee6b42ccd5ca928239d877889a0",
+      "name": "text-unicode",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Json"
+      },
+      "default": {
+        "type": "Text",
+        "value": "{\"count\":2}"
+      },
+      "hash": "7a30b0d9b48f42cf54b2ea9b76a923d724d2532b8a3e9e2f4f19c042ed21368f",
+      "name": "json",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "schema": {
+          "additionalProperties": false,
+          "properties": {
+            "a": {
+              "type": "string"
+            },
+            "z": {
+              "minimum": 1.25,
+              "type": "number"
+            },
+            "": {
+              "type": "string"
+            },
+            "𐀀": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "type": "Json"
+      },
+      "default": {
+        "type": "Text",
+        "value": "{\"z\":2,\"a\":\"ok\"}"
+      },
+      "hash": "a3a680e76e5a4920c7b215e3a44fbdfa30a1e19255ba3ea9519dc383654f3c27",
+      "name": "json-schema",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Timestamp"
+      },
+      "default": {
+        "type": "Timestamp",
+        "value": 1700000000123
+      },
+      "hash": "37a1de27017d9cb2847d9381725d25f8e58438a5d0a0b2b27a719e1e644114aa",
+      "name": "timestamp",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Uuid"
+      },
+      "default": {
+        "type": "Uuid",
+        "value": "00112233-4455-6677-8899-aabbccddeeff"
+      },
+      "hash": "88913b86017889051bc2bfcba19e451a4d0e098e424a98ac008c1417d11bf9a4",
+      "name": "uuid",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Bytea"
+      },
+      "default": {
+        "type": "Bytea",
+        "value": [0, 1, 127, 128, 255]
+      },
+      "hash": "de0d4d0ef4eefd1212188517f39072de6ce01216e7bac62c03486980d1170fbe",
+      "name": "bytea",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "element": {
+          "type": "Integer"
+        },
+        "type": "Array"
+      },
+      "default": {
+        "type": "Array",
+        "value": [
+          {
+            "type": "Integer",
+            "value": -1
+          },
+          {
+            "type": "Integer",
+            "value": 2
+          }
+        ]
+      },
+      "hash": "7140c45481fccdb8b8e27de2d6eff1226f9db2ed7f0688be7e6e1878853f1666",
+      "name": "array",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "element": {
+          "type": "Integer"
+        },
+        "type": "Array"
+      },
+      "default": {
+        "type": "Array",
+        "value": []
+      },
+      "hash": "d61364e118e31d37b3b212924dd4c4bf2ae58528bc969aeb6ac5ea90406a16f4",
+      "name": "empty-array",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "columns": [
+          {
+            "column_type": {
+              "type": "Integer"
+            },
+            "name": "count",
+            "nullable": false
+          },
+          {
+            "column_type": {
+              "type": "Text"
+            },
+            "name": "note",
+            "nullable": true
+          }
+        ],
+        "type": "Row"
+      },
+      "default": {
+        "type": "Row",
+        "value": {
+          "values": [
+            {
+              "type": "Integer",
+              "value": 3
+            },
+            {
+              "type": "Null"
+            }
+          ]
+        }
+      },
+      "hash": "0de5afe006986f38ff094ea420a1abdd26df48bd27994889936fb470eaf17e10",
+      "name": "row",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Enum",
+        "variants": ["draft", "active"]
+      },
+      "default": {
+        "type": "Text",
+        "value": "active"
+      },
+      "hash": "a277a209b5c6247d0b40b4df75f54dbc362ec8b45750dec574b5d2c418d670c3",
+      "name": "enum",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Text"
+      },
+      "default": {
+        "type": "Null"
+      },
+      "hash": "5f7df877daaca7b5cec2377797d53aaf2974afdb6a37016765f5110690857a90",
+      "name": "null",
+      "nullable": true
+    },
+    {
+      "columnType": {
+        "type": "Text"
+      },
+      "hash": "03f40065c3462df46fdbc42aa03a47f861a0cf6696eeb9699061cf22f6163a05",
+      "name": "absent",
+      "nullable": true
+    },
+    {
+      "branchBy": ["value"],
+      "columnType": {
+        "type": "Text"
+      },
+      "default": {
+        "type": "Text",
+        "value": "main"
+      },
+      "hash": "03fc219204366f20d042027463fcc045172debc688b569981269509e0d3eca44",
+      "name": "branch-by",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Integer"
+      },
+      "hash": "52c96375c69337954ab1c2926a4dcb9b40ec235f1c2ef179ec83317123fda72a",
+      "mergeStrategy": "Counter",
+      "name": "merge-only",
+      "nullable": false
+    },
+    {
+      "columnType": {
+        "type": "Integer"
+      },
+      "default": {
+        "type": "Integer",
+        "value": 5
+      },
+      "hash": "968e0e8248efd1a40ddf47a3dcbabcde0afa3dbc9bc678a3e0ab85d1739cc6fa",
+      "mergeStrategy": "Counter",
+      "name": "default-and-merge",
+      "nullable": false
+    }
+  ],
+  "compositeIndexCases": [
+    {
+      "name": "composite-one",
+      "columns": ["owner", "updated"],
+      "compositeIndexes": [["owner", "updated"]],
+      "hash": "2612804f61fb582f212ddbb4673207e2aa44e8cbd8b8630d26c9e64785d0dfc1"
+    },
+    {
+      "name": "composite-column-order-is-identity",
+      "columns": ["owner", "updated"],
+      "compositeIndexes": [["updated", "owner"]],
+      "hash": "d7e88fa06ea300cbef3321084ff08cbd17fe4901892520ddafc305f301cf9fb8"
+    },
+    {
+      "name": "composite-two-declared-sorted",
+      "columns": ["owner", "updated"],
+      "compositeIndexes": [
+        ["owner", "updated"],
+        ["updated", "owner"]
+      ],
+      "hash": "1febfeffd7d5cbe2b62735815b9831c180acdcd66a960086d4ab8af08b7af2f0"
+    },
+    {
+      "name": "composite-two-declared-reversed",
+      "columns": ["owner", "updated"],
+      "compositeIndexes": [
+        ["updated", "owner"],
+        ["owner", "updated"]
+      ],
+      "hash": "1febfeffd7d5cbe2b62735815b9831c180acdcd66a960086d4ab8af08b7af2f0"
+    },
+    {
+      "name": "composite-utf8-not-utf16-order",
+      "columns": ["\ue000", "\ud800\udc00", "a"],
+      "compositeIndexes": [
+        ["\ud800\udc00", "a"],
+        ["\ue000", "a"]
+      ],
+      "hash": "fbad4530bcc1d1cd6c57cbf40a59e2c4c512a5ba161c20653478f0c3c0795b20"
+    }
+  ],
+  "historyCases": [
+    {
+      "name": "full",
+      "history": null,
+      "hash": "b25bd7d8e7cab3fba07bcfb59e6b6615dfcb67976efeab8dac17c4f1f8f60645"
+    },
+    {
+      "name": "latest",
+      "history": "latest",
+      "hash": "e60dfd77fe22066815cadbd5c2e7a80bed0e871400c6c9787d9659b3b585ce53"
+    }
+  ]
+}

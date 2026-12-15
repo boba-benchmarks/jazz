@@ -1,0 +1,300 @@
+import { todoCrudTest } from "../../../testing/todo-app-scenarios.js";
+import { memoryAccountStore } from "../../../testing/accounts.js";
+/**
+ * E2E browser tests for the React todo app.
+ *
+ * Mounts the real <App /> component in a Chromium browser via @vitest/browser + playwright.
+ * Interacts through the actual DOM the app renders — no test-only components.
+ */
+
+import { describe, it, expect, afterEach } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
+import { act } from "react";
+import { App } from "../../src/App.js";
+import { SCOPE, SERVER_URL } from "./test-constants.js";
+import type { DbConfig } from "jazz-tools";
+
+type AccountStore = ReturnType<typeof memoryAccountStore>;
+const loadLocalFirst = () => import("jazz-tools/local-first");
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+async function waitFor(check: () => boolean, timeoutMs: number, message: string): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (check()) return;
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 50));
+    });
+  }
+  throw new Error(`Timeout: ${message}`);
+}
+
+/** Type into an input controlled by React (triggers React's onChange). */
+function typeInto(input: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")!.set!;
+  setter.call(input, value);
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+}
+
+function todoTitles(el: HTMLDivElement): Array<string | null> {
+  return [...el.querySelectorAll("#todo-list li span")].map((span) => span.textContent);
+}
+
+function hasTodoTitle(el: HTMLDivElement, title: string): boolean {
+  return todoTitles(el).includes(title);
+}
+
+// ---------------------------------------------------------------------------
+// Tests
+// ---------------------------------------------------------------------------
+
+describe("React Todo App E2E", () => {
+  const mounts: Array<{
+    root: Root;
+    container: HTMLDivElement;
+    storageNamespace: string | undefined;
+  }> = [];
+
+  /** Mount the real App. Returns the container element. */
+  async function mountApp(
+    config: {
+      /** The device account's store: mounts sharing one are the same user. */
+      store?: AccountStore;
+      appId?: string;
+      serverUrl?: string;
+      driver?: DbConfig["driver"];
+    } = {},
+  ): Promise<HTMLDivElement> {
+    const el = document.createElement("div");
+    document.body.appendChild(el);
+    const r = createRoot(el);
+    const resolvedConfig = {
+      appId: config.appId ?? "test-app",
+      driver: { type: "persistent" as const, dbName: crypto.randomUUID() },
+      ...config,
+      store: config.store ?? memoryAccountStore(),
+      // These tests are about the local-first client (IndexedDB, sync between replicas).
+      client: loadLocalFirst,
+      localFirst: "now" as const,
+    };
+    const storageNamespace =
+      resolvedConfig.driver?.type === "persistent" ? resolvedConfig.driver.dbName : undefined;
+    mounts.push({ root: r, container: el, storageNamespace });
+
+    await act(async () => {
+      r.render(<App config={resolvedConfig} />);
+    });
+
+    // Wait for JazzProvider to initialize and TodoList to render
+    await waitFor(
+      () => el.querySelector("#todo-list") !== null,
+      5000,
+      "App should render the todo list",
+    );
+
+    return el;
+  }
+
+  /** Unmount a specific app instance (triggers JazzProvider shutdown). */
+  async function unmountApp(el: HTMLDivElement): Promise<void> {
+    const idx = mounts.findIndex((m) => m.container === el);
+    if (idx === -1) return;
+    const { root, storageNamespace } = mounts[idx];
+    await act(async () => root.unmount());
+    el.remove();
+    mounts.splice(idx, 1);
+
+    if (storageNamespace) {
+      const storage = window.__jazz;
+      if (!storage) throw new Error("Jazz browser storage controls are unavailable");
+      await storage.shutdown(storageNamespace);
+      await waitFor(
+        () => !storage.listLiveStorageNamespaces().includes(storageNamespace),
+        5000,
+        "Unmounted Jazz storage should finish releasing",
+      );
+    }
+  }
+
+  afterEach(async () => {
+    while (mounts.length > 0) {
+      await unmountApp(mounts[0].container);
+    }
+  });
+
+  it("keeps the mounted context when an equivalent inline config is rerendered", async () => {
+    const store = memoryAccountStore();
+    const el = await mountApp({
+      appId: SCOPE,
+      serverUrl: SERVER_URL,
+      store,
+    });
+    const mounted = mounts.find((item) => item.container === el)!;
+    const input = el.querySelector<HTMLInputElement>(
+      'input[placeholder="What needs to be done?"]',
+    )!;
+    await act(async () => typeInto(input, "unsubmitted draft"));
+    await act(async () => {
+      mounted.root.render(
+        <App
+          config={{
+            appId: SCOPE,
+            serverUrl: SERVER_URL,
+            driver: { type: "persistent", dbName: mounted.storageNamespace! },
+            store,
+          }}
+        />,
+      );
+    });
+    await waitFor(
+      () => el.querySelector("#todo-list") !== null,
+      5000,
+      "rerendered app remains ready",
+    );
+    expect(el.querySelector('input[placeholder="What needs to be done?"]')).toBe(input);
+    expect(input.value).toBe("unsubmitted draft");
+  });
+
+  todoCrudTest({
+    it,
+    expect,
+    mount: mountApp,
+    waitFor,
+    submit: (el, title) =>
+      act(async () => {
+        const input = el.querySelector<HTMLInputElement>("input[type='text']")!;
+        typeInto(input, title);
+        input
+          .closest("form")!
+          .dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+      }),
+    click: (el) =>
+      act(async () => {
+        el.click();
+      }),
+  });
+
+  it("persists todos across app unmount and remount (IndexedDB)", async () => {
+    const dbName = crypto.randomUUID();
+    const store = memoryAccountStore();
+
+    // First session: mount app, add a todo via the form
+    const el1 = await mountApp({ store, driver: { type: "persistent", dbName } });
+    const input1 = el1.querySelector<HTMLInputElement>("input[type='text']")!;
+    const form1 = input1.closest("form")!;
+
+    await act(async () => {
+      typeInto(input1, "Survive reload");
+      form1.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    await waitFor(
+      () => el1.querySelectorAll("#todo-list li").length === 1,
+      3000,
+      "Todo should appear in first session",
+    );
+
+    // Unmount (triggers db.shutdown, flushes IndexedDB)
+    await unmountApp(el1);
+
+    // Second session: remount with same store and dbName — IndexedDB data should load
+    const el2 = await mountApp({ store, driver: { type: "persistent", dbName } });
+
+    await waitFor(
+      () => el2.querySelectorAll("#todo-list li").length === 1,
+      5000,
+      "Todo should survive remount from IndexedDB",
+    );
+
+    expect(el2.querySelector("#todo-list li span")!.textContent).toBe("Survive reload");
+  });
+
+  it("syncs a todo between two app instances through the server", async () => {
+    const serverUrl = SERVER_URL;
+
+    // Mount two independent app instances connected to the same server
+    const el1 = await mountApp({
+      appId: SCOPE,
+      serverUrl,
+    });
+    const el2 = await mountApp({
+      appId: SCOPE,
+      serverUrl,
+    });
+
+    // Let both app instances finish server/event-stream setup before mutating.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 750));
+    });
+
+    // Add a todo in app 1 via the form
+    const input1 = el1.querySelector<HTMLInputElement>("input[type='text']")!;
+    const form1 = input1.closest("form")!;
+
+    await act(async () => {
+      typeInto(input1, "Synced todo");
+      form1.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    await waitFor(() => hasTodoTitle(el1, "Synced todo"), 3000, "Todo should appear in app 1");
+
+    // Wait for it to appear in app 2 via server sync
+    await waitFor(
+      () => hasTodoTitle(el2, "Synced todo"),
+      20000,
+      "Todo should sync to app 2 through the server",
+    );
+  });
+
+  it("syncs a todo between two app instances through the server without local persistence", async () => {
+    const serverUrl = SERVER_URL;
+
+    // Mount two independent app instances connected to the same server
+    const el1 = await mountApp({
+      appId: SCOPE,
+      serverUrl,
+      driver: { type: "memory" },
+    });
+    const el2 = await mountApp({
+      appId: SCOPE,
+      serverUrl,
+      driver: { type: "memory" },
+    });
+
+    // Let both app instances finish server/event-stream setup before mutating.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 750));
+    });
+
+    // Add a todo in app 1 via the form
+    const input1 = el1.querySelector<HTMLInputElement>("input[type='text']")!;
+    const form1 = input1.closest("form")!;
+
+    await act(async () => {
+      typeInto(input1, "Inmemory todo");
+      form1.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    });
+
+    await waitFor(
+      () =>
+        Array.from(el1.querySelectorAll("#todo-list li span").values()).some(
+          (el) => el.textContent === "Inmemory todo",
+        ),
+      3000,
+      "Todo should appear in app 1",
+    );
+
+    // Wait for it to appear in app 2 via server sync
+    await waitFor(
+      () =>
+        Array.from(el2.querySelectorAll("#todo-list li span").values()).some(
+          (el) => el.textContent === "Inmemory todo",
+        ),
+      20000,
+      "Todo should sync to app 2 through the server",
+    );
+  });
+});

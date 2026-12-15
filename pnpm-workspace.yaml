@@ -1,0 +1,68 @@
+packages:
+  - docs
+  - packages/*
+  - crates/jazz-rn
+  - crates/jazz-nitro-ui
+  - crates/jazz-rn/npm/*
+  - examples/*
+  - examples/*/apps/*
+  - examples/docs/*
+  - "!examples/docs/todo-client-localfirst-expo"
+  # A NitroUI app, installed on its own: NitroUI's toolchain (React 19.3, its
+  # Vite-based bundler) would otherwise move shared peers across the workspace.
+  - "!examples/todo-client-localfirst-nitro-ui"
+  - dev/stress-tests/*
+  - "!dev/stress-tests/stress-test-expo"
+  - dev/local-telemetry/web
+  - dev/benchmarks/example-load-times
+  # The label-gated Android/iOS acceptance workflow invokes this package via
+  # `pnpm --filter`; it must be a workspace member so CI installs Expo and its
+  # declared native dependencies before prebuild.
+  - dev/rn-device-acceptance
+  - crates
+  - crates/jazz-wasm
+  - crates/jazz-napi
+
+catalogs:
+  default:
+    "@sveltejs/vite-plugin-svelte": 7.3.1
+    "@types/node": "^22.0.0"
+    "@vitest/browser": 5.1.0
+    "@vitest/browser-playwright": 5.1.0
+    "@vitejs/plugin-react": 6.3.0
+    "@vitejs/plugin-vue": 6.0.11
+    next: 16.2.11
+    svelte-check: "^4.0.0"
+    typescript: 6.0.2
+    vite: 8.3.8
+    vite-plus: 1.7.0
+    vite-plugin-solid: 2.11.17
+    "vite-plugin-top-level-await": 1.6.0
+    "vite-plugin-wasm": 3.6.0
+    jsdom: 26.1.0
+    vitest: 5.1.0
+    vue-tsc: "^2.1.10"
+
+# Expose Vite+'s tsrs binary to workspace type-check scripts.
+publicHoistPattern:
+  - tsrs
+
+allowBuilds:
+  "@swc/core": true
+  esbuild: true
+  protobufjs: true
+  sharp: true
+  workerd: true
+
+overrides:
+  # jazz-tools' Durable Object tests force evictions through Miniflare. The
+  # workerd that Miniflare 4.20260730.0 pins sometimes keeps a reference to an
+  # object with open hibernatable WebSockets, so the eviction times out after
+  # 30 s ("it still has active references") although the object is idle; newer
+  # workerd releases it. Drop this once a Miniflare release pins a newer workerd.
+  "miniflare@4.20260730.0>workerd": 1.20261129.1
+  react: 19.2.4
+  react-dom: 19.2.4
+
+patchedDependencies:
+  playwright-core@1.58.2: patches/playwright-core@1.58.2.patch

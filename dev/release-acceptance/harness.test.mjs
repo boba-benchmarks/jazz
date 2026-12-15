@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { spawn, execFileSync } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { setTimeout as delay } from "node:timers/promises";
+import test from "node:test";
+const here = fileURLToPath(new URL(".", import.meta.url));
+const sha = "a".repeat(40),
+  version = "2.0.0-alpha.56";
+const hash = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
+function workspace(t) {
+  const root = mkdtempSync(join(tmpdir(), "jazz-acceptance-test-"));
+  t.after(() => {
+    const pidFile = join(root, "pid.json");
+    if (existsSync(pidFile)) {
+      const { parent } = JSON.parse(readFileSync(pidFile, "utf8"));
+      try {
+        process.kill(-parent, "SIGKILL");
+      } catch (error) {
+        if (error.code !== "ESRCH") throw error;
+      }
+    }
+    rmSync(root, { recursive: true, force: true });
+  });
+  return root;
+}
+function run(t, script, config, env = {}) {
+  const child = spawn(process.execPath, [join(here, script), config], {
+    env: { ...process.env, ...env },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let stdout = "",
+    stderr = "";
+  child.stdout.on("data", (b) => {
+    stdout += b;
+  });
+  child.stderr.on("data", (b) => {
+    stderr += b;
+  });
+  const exit = once(child, "exit").then(([code, signal]) => ({ code, signal, stdout, stderr }));
+  t.after(() => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+  });
+  return { child, exit };
+}
+async function ready(file, child) {
+  for (let i = 0; i < 200; i++) {
+    if (existsSync(file)) return JSON.parse(readFileSync(file, "utf8"));
+    assert(
+      child.exitCode === null && child.signalCode === null,
+      "Runner exited before synthetic child ready",
+    );
+    await delay(25);
+  }
+  throw new Error("Synthetic process readiness timeout");
+}
+function live(pid) {
+  try {
+    return !execFileSync("ps", ["-o", "stat=", "-p", String(pid)], { encoding: "utf8" })
+      .trim()
+      .startsWith("Z");
+  } catch {
+    return false;
+  }
+}
+function packedFixture(t, nested) {
+  const root = workspace(t),
+    project = join(root, "project"),
+    packages = {};
+  mkdirSync(project);
+  writeFileSync(join(project, "package.json"), "{}");
+  const native = `@garden-co/jazz-napi-linux-${process.arch}-gnu`,
+    fp = "fixture-fingerprint",
+    pidFile = join(root, "pid.json");
+  for (const name of ["jazz-tools", "jazz-napi", "jazz-wasm", native]) {
+    const directory = join(project, "node_modules", name);
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(
+      join(directory, "package.json"),
+      JSON.stringify({ name, version, main: "index.cjs" }),
+    );
+    writeFileSync(
+      join(directory, "index.cjs"),
+      name === "jazz-napi"
+        ? `exports.nativeArtifactFingerprint=()=>${JSON.stringify(fp)};` +
+            // A core that never drains: the runner must escalate to SIGKILL.
+            `exports.serveCore=()=>{require('node:fs').writeFileSync(${JSON.stringify(pidFile)},JSON.stringify({parent:process.pid}));setInterval(()=>{},1000);return{stop(){},closed:()=>new Promise(()=>{})};};`
+        : "module.exports={};",
+    );
+    if (name === "jazz-tools") {
+      mkdirSync(join(directory, "dist"));
+      writeFileSync(join(directory, "dist", "consumer.cjs"), "require('jazz-napi');");
+    }
+    if (name === native)
+      writeFileSync(
+        join(directory, `jazz-napi.linux-${process.arch}-gnu.manifest.json`),
+        JSON.stringify({
+          git: { head: sha },
+          profile: "release",
+          nativeArtifactFingerprint: fp,
+          artifacts: [],
+        }),
+      );
+    const tarball = join(root, name.replaceAll("/", "_") + ".tgz");
+    execFileSync("tar", ["-czf", tarball, "--transform=s,^,package/,", "-C", directory, "."]);
+    packages[name] = { tarball, sha256: hash(tarball) };
+  }
+  if (nested) {
+    const directory = join(project, "node_modules/jazz-tools", nested, "node_modules/jazz-napi");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(
+      join(directory, "package.json"),
+      JSON.stringify({ name: "jazz-napi", version, main: "index.cjs" }),
+    );
+    writeFileSync(join(directory, "index.cjs"), "throw new Error('unverified code executed');");
+  }
+  const config = join(root, "config.json");
+  writeFileSync(
+    config,
+    JSON.stringify({
+      phase: "baseline",
+      sourceSha: sha,
+      packageVersion: version,
+      previewRun: "synthetic",
+      project,
+      nativeFingerprint: fp,
+      output: join(root, "receipt"),
+      packages,
+    }),
+  );
+  return { root, config, pidFile };
+}
+for (const nested of [".", "dist"])
+  test(
+    `rejects unchecked Jazz dependency under ${nested} before core startup`,
+    { skip: process.platform !== "linux", timeout: 10000 },
+    async (t) => {
+      const f = packedFixture(t, nested),
+        attempt = run(t, "run.mjs", f.config);
+      const r = await Promise.race([
+        attempt.exit,
+        ready(f.pidFile, attempt.child).then(() => {
+          throw new Error("Core started with unchecked dependency");
+        }),
+      ]);
+      assert.equal(r.code, 1);
+      assert.match(r.stderr, /Unverified Jazz dependency resolution/);
+      assert(!existsSync(f.pidFile));
+      assert(!r.stdout.includes('"check":"provenance"'));
+    },
+  );
+for (const signal of ["SIGINT", "SIGTERM"])
+  test(
+    `runner ${signal} escalates and reaps the owned core`,
+    { skip: process.platform !== "linux", timeout: 10000 },
+    async (t) => {
+      const f = packedFixture(t),
+        r = run(t, "run.mjs", f.config),
+        { parent } = await ready(f.pidFile, r.child);
+      r.child.kill(signal);
+      const result = await r.exit;
+      assert.equal(result.code, signal === "SIGINT" ? 130 : 143);
+      assert(!live(parent), "Core survived runner interruption");
+    },
+  );

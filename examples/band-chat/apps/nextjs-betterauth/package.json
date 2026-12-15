@@ -1,0 +1,46 @@
+{
+  "name": "band-chat-nextjs-betterauth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/lib/dev-secrets.mjs && next dev",
+    "prebuild": "node src/lib/check-config.mjs",
+    "build": "jazz-tools generate && next build",
+    "start": "next start",
+    "typecheck": "tsrs --noEmit",
+    "test:permissions": "vitest run tests/permissions.test.ts tests/single-transaction.test.ts",
+    "test:config": "vitest run tests/config.test.ts",
+    "test:composer": "vitest run tests/write-rejection.test.ts tests/unsent-messages.test.ts",
+    "test:browser": "node ../../../../dev/gates/run-correctness-consumer.mjs -- pnpm exec vitest run --config vitest.config.browser.ts",
+    "test:browser:focused": "node scripts/test-browser-focused.mjs",
+    "test:selection": "node --test tests/test-selection.test.mjs",
+    "test": "pnpm test:config && pnpm test:composer && pnpm test:permissions && pnpm test:selection",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.6.3",
+    "@garden-co/design": "github:garden-co/design#fe96522c2484b894380fab7f0217b76ee4bda3a2",
+    "better-auth": "1.7.22",
+    "jazz-napi": "workspace:*",
+    "jazz-tools": "workspace:*",
+    "next": "catalog:default",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "ws": "^8.19.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/node": "catalog:default",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "catalog:default",
+    "@vitest/browser": "catalog:default",
+    "@vitest/browser-playwright": "catalog:default",
+    "typescript": "catalog:default",
+    "vite": "catalog:default",
+    "vite-plugin-top-level-await": "catalog:default",
+    "vite-plugin-wasm": "catalog:default",
+    "vitest": "catalog:default"
+  }
+}

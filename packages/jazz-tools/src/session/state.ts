@@ -1,0 +1,704 @@
+import {
+  ensureAutomaticLocalFirst,
+  keepDeviceKeyOnSignOut,
+  keptDeviceKey,
+  primeRestoredFounding,
+} from "../accounts/persistence.js";
+import { NoKeptDeviceAccountError } from "./no-kept-device-account-error.js";
+import { deviceAccountStoreMissing } from "../accounts/process-store.js";
+import { admitBackendAccount, type AccountHandle, type AccountManager } from "../accounts/state.js";
+import type { JWTAuth, BackendAuth } from "../accounts/enrollment.js";
+import {
+  GracefulShutdownSyncError,
+  SharedClientShutdownError,
+} from "../runtime/graceful-shutdown-error.js";
+import { createListeners, toError } from "../runtime/util.js";
+import type { Db } from "../runtime/db.js";
+import { isThinDb } from "../runtime/local-first-upgrade.js";
+import { parseAuthSecret } from "../runtime/auth-secret-codec.js";
+import type { DbReplacedReason } from "../runtime/db-replaced-error.js";
+
+export interface SessionClient {
+  shutdown(options?: { waitForSync?: boolean }): Promise<void>;
+}
+/** A client whose database can wipe its local storage (`clearOnSignOut`). */
+type WipeableClient = {
+  db?: {
+    markReplaced?(reason: DbReplacedReason): void;
+    waitForSync?(options?: { timeoutMs?: number }): Promise<void>;
+    deleteClientStorage?(): Promise<void>;
+    getSyncStatus?(): { pendingUploads: number };
+    isUsable?(): boolean;
+  };
+};
+
+/**
+ * Whether `client` still works after a teardown step failed: its Db says
+ * so, or (a client without one) the failure is one that stops before
+ * teardown, its sync wait or a shared client still in use elsewhere.
+ */
+function stillUsable(client: unknown, cause: unknown): boolean {
+  const usable = (client as WipeableClient | undefined)?.db?.isUsable?.();
+  if (usable !== undefined) return usable;
+  return cause instanceof GracefulShutdownSyncError || cause instanceof SharedClientShutdownError;
+}
+export type SessionCoreOperation =
+  | "createLocalFirst"
+  | "restoreLocalFirst"
+  | "reopenLocalFirst"
+  | "loginWithBackend"
+  | "linkWithBackend"
+  | "logout"
+  | "retry";
+export interface SessionCoreSnapshot<Client> {
+  readonly status: "ready" | "signed-out" | "transitioning" | "error" | "closed";
+  readonly account?: AccountHandle;
+  readonly client?: Client;
+  readonly pending?: SessionCoreOperation;
+  readonly error?: Error;
+  /** Whether recovery repeats an uncommitted action or only reopens the selected account. */
+  readonly recovery?: "action" | "session";
+}
+export interface SessionCoreActions {
+  createLocalFirst(): Promise<void>;
+  restoreLocalFirst(secret: string): Promise<void>;
+  /**
+   * Sign in again as the device account this device keeps that signed in
+   * most recently (a sign-out keeps its key; `clearOnSignOut` doesn't).
+   * Rejects with {@link NoKeptDeviceAccountError} when it keeps none.
+   */
+  reopenLocalFirst(): Promise<void>;
+  /** That kept device account's key, as this session last saw the device's store; `undefined` without one. */
+  keptLocalFirstKey(): string | undefined;
+  /**
+   * Sign in as whoever the app's own backend says is signed in. For apps that
+   * mount Jazz with `createJazz`: the backend's `authenticate` decides, from
+   * the app's own session cookie. The client holds no Jazz credential.
+   */
+  loginWithBackend(): Promise<void>;
+  /**
+   * Keep a local-first guest's account and data when they sign up: after your
+   * own sign-up, the backend links this guest to the user it now names, and
+   * the session continues as that user.
+   */
+  linkWithBackend(): Promise<void>;
+  logout(): Promise<void>;
+  retry(): Promise<void>;
+  close(): Promise<void>;
+}
+export interface SessionCore<Client> extends SessionCoreActions {
+  getSnapshot(): SessionCoreSnapshot<Client>;
+  subscribe(listener: () => void): () => void;
+}
+export interface SessionCoreConsumer<Client> {
+  acknowledge(snapshot: SessionCoreSnapshot<Client>): void;
+  release(): void;
+}
+/**
+ * @internal How long a transition waits for a view to acknowledge it before
+ * moving on without that view (a view suspended behind React Suspense, or a
+ * custom view that never acknowledges, would otherwise hold the session in
+ * `transitioning` forever).
+ */
+export const SESSION_VIEW_ACKNOWLEDGE_TIMEOUT_MS = 5_000;
+type Lease = {
+  readonly name: string;
+  waiting?: () => void;
+  /** It missed a deadline: later transitions don't wait for it until it acknowledges again. */
+  stale?: boolean;
+};
+const consumers = new WeakMap<object, (name: string) => SessionCoreConsumer<unknown>>();
+type ClientReplacer = (
+  open: (current: unknown, account: AccountHandle) => Promise<unknown>,
+  adopt?: (current: unknown, next: unknown) => void,
+) => Promise<void>;
+const replacers = new WeakMap<object, ClientReplacer>();
+const switchers = new WeakMap<object, (from: AccountHandle) => Promise<boolean>>();
+const leavingAccounts = new WeakMap<object, () => AccountHandle | undefined>();
+
+/**
+ * @internal The selected account when its sign-out began and couldn't
+ * finish (writes that can't upload yet): the session still runs it, so the
+ * app can retry, but it is signed out on this device (see
+ * `AccountSelectionDurability.signOutRequested`), and nothing may hand it
+ * to whoever signs in next.
+ */
+export function signOutPendingAccount(session: object): AccountHandle | undefined {
+  return leavingAccounts.get(session)?.();
+}
+const upgradeListeners = new WeakMap<object, Set<() => void>>();
+
+/**
+ * @internal Call `listener` when the session's client is upgraded in place
+ * (see `replaceJazzSessionClient`'s `adopt`), which publishes no snapshot.
+ */
+export function onJazzSessionClientUpgraded<Client>(
+  session: SessionCore<Client>,
+  listener: () => void,
+): () => void {
+  let listeners = upgradeListeners.get(session);
+  if (!listeners) upgradeListeners.set(session, (listeners = new Set()));
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+/**
+ * @internal Have the public session re-read its client's state (its
+ * `localFirst`, its `localFirstUnavailable`) without a new core snapshot.
+ */
+export function notifyJazzSessionClientChanged(session: object): void {
+  for (const listener of [...(upgradeListeners.get(session) ?? [])]) listener();
+}
+
+/**
+ * @internal Sign the current account out and the user the backend names now
+ * in, as one transition: the session stays `transitioning` from the first
+ * account to the next and never publishes `signed-out` in between. The first
+ * account is torn down as on `logout` (its credentials revoked and, with
+ * `clearOnSignOut`, its storage wiped). If the sign-in fails, the session
+ * ends signed out with that error: the first account is gone either way.
+ *
+ * It waits for an operation still finishing, and resolves false without
+ * switching when the session no longer holds `from` by then.
+ */
+export function switchJazzSessionUser<Client>(
+  session: SessionCore<Client>,
+  from: AccountHandle,
+): Promise<boolean> {
+  const switchUser = switchers.get(session);
+  if (!switchUser) return Promise.reject(new Error("Unknown Jazz session"));
+  return switchUser(from);
+}
+
+/**
+ * @internal Swap the signed-in account's client for another one for the same
+ * account, as the thin-to-local-first upgrade does. `open` gets the current
+ * client; once it resolves the session publishes the new client, then shuts
+ * the old one down after its writes have synced. If the session changes
+ * account, logs out or closes meanwhile, the new client is shut down and this
+ * rejects.
+ */
+export function replaceJazzSessionClient<Client>(
+  session: SessionCore<Client>,
+  open: (current: Client, account: AccountHandle) => Promise<Client>,
+  /**
+   * Hand the current client's work to `next` in place, instead of publishing
+   * `next`: the session keeps its client, so the app keeps its handles,
+   * queries and component state.
+   */
+  adopt?: (current: Client, next: Client) => void,
+): Promise<void> {
+  const replace = replacers.get(session);
+  if (!replace) return Promise.reject(new Error("Unknown Jazz session"));
+  return replace(
+    open as (current: unknown, account: AccountHandle) => Promise<unknown>,
+    adopt as ((current: unknown, next: unknown) => void) | undefined,
+  );
+}
+/** @internal Framework commit acknowledgement; never required by imperative callers. */
+export function attachSessionCoreConsumer<Client>(
+  session: SessionCore<Client>,
+  /** Names the view in the warning when it misses a transition's deadline. */
+  name = "a Jazz session view",
+): SessionCoreConsumer<Client> {
+  const attach = consumers.get(session);
+  if (!attach) throw new Error("Unknown Jazz session");
+  return attach(name) as SessionCoreConsumer<Client>;
+}
+
+/** @internal Hosts prepare accounts and supply their client adapter once. */
+export async function createJazzSessionOwner<
+  Client extends SessionClient,
+  Extra extends object = {},
+>(options: {
+  accounts: AccountManager<JWTAuth>;
+  openClient(account: AccountHandle): Promise<Client>;
+  initial?: "local-first" | "signed-out";
+  /**
+   * @internal Open as the backend this core admits with `auth`: only the
+   * Node host passes it, for the session `createJazz` opens on its own core
+   * and for a backend client its main backend trusts as a machine.
+   */
+  backend?: BackendAuth;
+  /**
+   * Wipe the signed-out account's local storage, unsynced writes included,
+   * instead of keeping it for that user's next sign-in (shared devices).
+   */
+  clearOnSignOut?: boolean;
+  /**
+   * @internal With `clearOnSignOut`, how the host closes a signed-out
+   * account's local-first client and wipes its storage, in place of
+   * deleting it through the client: the browser closes this tab's client
+   * first and, as the last tab out, wipes (see `replicaLifecycle`). False
+   * when another tab still has the account open: that tab decides.
+   */
+  wipeSignedOut?(client: Client, account: AccountHandle): Promise<boolean | void>;
+  /**
+   * @internal With `clearOnSignOut`, whether another tab still has
+   * `account`'s local store open, asked when this tab had no local store to
+   * wipe (a thin client). Then, as when its wipe is held off, the
+   * device account's key is kept for the last tab out to decide.
+   */
+  storeHeldElsewhere?(account: AccountHandle): Promise<boolean>;
+  /** Add host methods (e.g. `reauthenticate`) to the session before it is sealed. */
+  decorate?(session: SessionCore<Client>): Extra;
+}): Promise<SessionCore<Client> & Extra> {
+  const { accounts, openClient } = options;
+  let selected = accounts.getLoggedIn();
+  // The account a sign-out of which failed while it stayed usable.
+  let leaving: AccountHandle | undefined;
+  if (!selected && options.initial === "local-first") {
+    const missing = deviceAccountStoreMissing(accounts, 'initial: "device"');
+    if (missing) throw missing;
+    selected = await ensureAutomaticLocalFirst(accounts);
+  }
+  if (options.backend)
+    selected = await admitBackendAccount(accounts as AccountManager<unknown>, options.backend);
+  await accounts.settleSelection();
+  let client = selected ? await openClient(selected) : undefined;
+  let snapshot: SessionCoreSnapshot<Client> = Object.freeze({
+    status: client ? "ready" : "signed-out",
+    account: selected,
+    client,
+  });
+  const listeners = createListeners("Jazz session observer failed");
+  const leases = new Set<Lease>();
+  const versions = new WeakMap<object, number>();
+  let version = 0;
+  versions.set(snapshot, version);
+  let generation = 0;
+  let busy: Promise<void> | undefined;
+  let closing: Promise<void> | undefined;
+  let loggingOut: Promise<void> | undefined;
+  let closed = false;
+  const publish = (next: SessionCoreSnapshot<Client>) => {
+    snapshot = Object.freeze({ ...next });
+    versions.set(snapshot, ++version);
+    listeners.notify();
+  };
+  const detach = (next: SessionCoreSnapshot<Client>) => {
+    const late = new Set<Lease>();
+    const waits = [...leases]
+      .filter((lease) => !lease.stale)
+      .map(
+        (lease) =>
+          new Promise<void>((resolve) => {
+            late.add(lease);
+            // A later transition (logout/close) also releases an earlier waiter.
+            const previous = lease.waiting;
+            lease.waiting = () => {
+              previous?.();
+              late.delete(lease);
+              resolve();
+            };
+          }),
+      );
+    publish(next);
+    if (waits.length === 0) return { done: Promise.resolve() };
+    // Bounded: a view that never acknowledges (suspended, or gone without
+    // releasing) must not hold the session in `transitioning`. The session
+    // moves on without it, says which view it was, and stops waiting for it
+    // until it acknowledges again.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const deadline = new Promise<void>((resolve) => {
+      timer = setTimeout(() => {
+        for (const lease of late) {
+          if (!leases.has(lease)) continue;
+          lease.stale = true;
+          console.warn(
+            `Jazz moved on without ${lease.name}: it didn't acknowledge the session's change to "${next.status}" within ${SESSION_VIEW_ACKNOWLEDGE_TIMEOUT_MS}ms (is it suspended?). Its queries on the previous client end when that client shuts down. Jazz doesn't wait for this view again until it renders the session again.`,
+          );
+        }
+        resolve();
+      }, SESSION_VIEW_ACKNOWLEDGE_TIMEOUT_MS);
+    });
+    return {
+      done: Promise.race([Promise.all(waits), deadline]).then(() => clearTimeout(timer)),
+    };
+  };
+  const superseded = () => new Error("Jazz session operation was superseded");
+  const perform = async (
+    operation: SessionCoreOperation,
+    mutate: () => AccountHandle | undefined | Promise<AccountHandle | undefined>,
+    token: number,
+    detached?: Promise<void>,
+    // The current account is signed out first (a switch to another user).
+    signsOut = operation === "logout",
+  ) => {
+    if (token !== generation) throw superseded();
+    // A switch has signed the previous account out: a failed sign-in can't reopen it.
+    const previous = signsOut ? undefined : selected;
+    // A clearOnSignOut wipe that may not have finished, reported with the
+    // signed-out state: on a shared device the app must know.
+    let unfinishedWipe: Error | undefined;
+    let wiped = false;
+    // Another tab still has the signed-out account's store open.
+    let heldElsewhere = false;
+    const previousSelected = signsOut ? selected : undefined;
+    let thinSignOut = false;
+    await (detached ??
+      detach({ status: "transitioning", account: selected, pending: operation }).done);
+    if (token !== generation) throw superseded();
+    try {
+      if (client) {
+        // A thin client keeps nothing in the browser, so there is nothing to wipe.
+        const thin = isThinDb((client as WipeableClient).db as Db);
+        thinSignOut = thin;
+        if (signsOut && options.clearOnSignOut && !thin && options.wipeSignedOut && selected) {
+          // False: another tab still has the account open, and decides.
+          try {
+            wiped = (await options.wipeSignedOut(client, selected)) !== false;
+          } catch (error) {
+            // Whether another tab still has the store is unknown: keep the key.
+            heldElsewhere = true;
+            throw error;
+          }
+          heldElsewhere = !wiped;
+        } else if (signsOut && options.clearOnSignOut && !thin) {
+          const db = (client as WipeableClient).db;
+          // Upload what the server still accepts before wiping the rest.
+          await db?.waitForSync?.({ timeoutMs: 5_000 }).catch(() => {});
+          // Say what the wipe took, as a sign-out past refused writes does.
+          const writes = db?.getSyncStatus?.().pendingUploads ?? 0;
+          await db?.deleteClientStorage?.();
+          wiped = true;
+          if (writes > 0)
+            console.warn(
+              `Jazz signed out and wiped ${writes} write(s) the server hadn't confirmed, as clearOnSignOut asks. They are gone from this device; any the server did receive stay there.`,
+            );
+          await client.shutdown();
+        } else {
+          // A client the server refuses (this user's sign-in ended) can't
+          // upload, and the session is moving on from it either way.
+          await stopPastRefusal(
+            client,
+            signsOut ? "Jazz signed out" : "Jazz closed the previous client",
+          );
+        }
+        // Code that kept this client's Db learns it is gone, instead of
+        // its queries going quiet.
+        (client as WipeableClient).db?.markReplaced?.("signed-out");
+        client = undefined;
+      }
+    } catch (cause) {
+      if (token !== generation) throw cause;
+      if (stillUsable(client, cause)) {
+        // The step failed before the client's teardown began (offline, a
+        // storage delete the worker couldn't start): it keeps working, and
+        // the app may try the operation again.
+        if (operation === "logout") leaving = selected;
+        publish({
+          status: "ready",
+          account: selected,
+          client,
+          error: toError(cause),
+          recovery: "action",
+        });
+        throw cause;
+      }
+      if (operation !== "logout") {
+        // Its teardown began, so it can't be offered again. Unknown teardown
+        // failures retain the client privately as a shutdown barrier: never
+        // publish a potentially stopped runtime or enroll over it.
+        publish({ status: "error", account: selected, error: toError(cause), recovery: "action" });
+        throw cause;
+      }
+      // A sign-out whose teardown began and failed still signs out: the
+      // user asked to leave, and did. The failure is logged, and published
+      // as the session's error only when a clearOnSignOut wipe may not have
+      // finished. Code that kept the half-closed client's Db learns it is gone.
+      console.error("Jazz signed out, but closing the signed-out client failed.", cause);
+      if (options.clearOnSignOut && !wiped && !isThinDb((client as WipeableClient).db as Db))
+        unfinishedWipe = new Error(
+          "Jazz signed out, but couldn't finish wiping this device's data (clearOnSignOut). Some of the signed-out user's data may still be on this device.",
+          { cause },
+        );
+      (client as WipeableClient).db?.markReplaced?.("signed-out");
+      client = undefined;
+    }
+    if (token !== generation) throw superseded();
+    if (signsOut && options.clearOnSignOut && previousSelected) {
+      if (!heldElsewhere && thinSignOut && options.storeHeldElsewhere)
+        heldElsewhere = await options.storeHeldElsewhere(previousSelected).catch(() => true);
+      // The last tab out decides: this tab's sign-out keeps the key.
+      if (heldElsewhere) keepDeviceKeyOnSignOut(accounts);
+    }
+    if (token !== generation) throw superseded();
+    try {
+      selected = await mutate();
+    } catch (cause) {
+      if (token !== generation) throw cause;
+      selected = previous;
+      try {
+        client = previous ? await openClient(previous) : undefined;
+      } catch (startup) {
+        if (token === generation)
+          publish({
+            status: "error",
+            account: selected,
+            error: toError(startup),
+            recovery: "action",
+          });
+        throw cause;
+      }
+      if (token === generation)
+        publish({
+          status: client ? "ready" : "signed-out",
+          account: selected,
+          client,
+          error: toError(cause),
+          recovery: "action",
+        });
+      throw cause;
+    }
+    if (token !== generation) throw superseded();
+    try {
+      // The registry operation has already succeeded. A local persistence
+      // failure must not restore a now-invalid previous handle or repeat linking.
+      await accounts.settleSelection(operation === "retry");
+      if (token !== generation) throw superseded();
+      client = selected ? await openClient(selected) : undefined;
+    } catch (cause) {
+      if (token === generation)
+        publish({ status: "error", account: selected, error: toError(cause), recovery: "session" });
+      throw cause;
+    }
+    if (token !== generation) throw superseded();
+    publish({
+      status: client ? "ready" : "signed-out",
+      account: selected,
+      client,
+      ...(unfinishedWipe ? { error: unfinishedWipe, recovery: "session" as const } : {}),
+    });
+  };
+  const run = (
+    operation: SessionCoreOperation,
+    mutate: () => AccountHandle | undefined | Promise<AccountHandle | undefined>,
+    signsOut?: boolean,
+  ): Promise<void> => {
+    if (closed) return Promise.reject(new Error("Jazz session is closed"));
+    if (busy || loggingOut)
+      return Promise.reject(new Error("A Jazz session operation is already pending"));
+    const token = ++generation;
+    // Publish "transitioning" as the operation becomes pending, so no one
+    // sees a settled session that would refuse their operation as busy. It
+    // is busy before listeners hear of it, so one that starts an operation
+    // of its own is refused rather than racing this one.
+    let detached!: { done: Promise<void> };
+    const task = Promise.resolve().then(() =>
+      perform(operation, mutate, token, detached.done, signsOut),
+    );
+    busy = task;
+    detached = detach({ status: "transitioning", account: selected, pending: operation });
+    void task
+      .finally(() => {
+        if (busy === task) busy = undefined;
+      })
+      .catch(() => {});
+    return task;
+  };
+  const session: SessionCore<Client> = {
+    getSnapshot: () => snapshot,
+    subscribe: listeners.subscribe,
+    createLocalFirst: () => {
+      const missing = deviceAccountStoreMissing(accounts, "createDeviceAccount()");
+      if (missing) return Promise.reject(missing);
+      return run("createLocalFirst", () => accounts.createLocalFirst());
+    },
+    restoreLocalFirst: (secret) => {
+      const missing = deviceAccountStoreMissing(accounts, "restoreDeviceAccount(key)");
+      if (missing) return Promise.reject(missing);
+      // A malformed secret is the caller's mistake: refuse it before the
+      // current client is shut down, so the session goes on as it was.
+      try {
+        parseAuthSecret(secret);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+      // A key this device doesn't keep opens the account it was founded as.
+      return run("restoreLocalFirst", async () => {
+        await primeRestoredFounding(accounts, secret);
+        return accounts.restoreLocalFirst(secret);
+      });
+    },
+    reopenLocalFirst: async () => {
+      const missing = deviceAccountStoreMissing(accounts, "reopenDeviceAccount()");
+      if (missing) throw missing;
+      // Looked up first: with none kept, the session goes on as it was.
+      const key = await keptDeviceKey(accounts).latest();
+      if (!key) throw new NoKeptDeviceAccountError("reopenDeviceAccount()");
+      return run("reopenLocalFirst", () => accounts.restoreLocalFirst(key));
+    },
+    keptLocalFirstKey: () => keptDeviceKey(accounts).known(),
+    loginWithBackend: () => run("loginWithBackend", () => accounts.loginWithBackend()),
+    linkWithBackend: () => run("linkWithBackend", () => accounts.linkWithBackend()),
+    retry: () => run("retry", () => selected),
+    logout: () => {
+      if (closed) return Promise.reject(new Error("Jazz session is closed"));
+      if (loggingOut) return loggingOut;
+      const token = ++generation;
+      const pending = busy;
+      const task = Promise.resolve().then(async () => {
+        await barrier.done;
+        await pending?.catch(() => {});
+        if (token !== generation) throw superseded();
+        // Recorded before the client closes, so a sign-out it can't finish
+        // still holds across reloads.
+        if (selected) await accounts.requestSignOut?.();
+        if (token !== generation) throw superseded();
+        await perform(
+          "logout",
+          () => {
+            accounts.logout();
+            return undefined;
+          },
+          token,
+        );
+      });
+      loggingOut = task;
+      const barrier = detach({ status: "transitioning", account: selected, pending: "logout" });
+      void task
+        .finally(() => {
+          if (loggingOut === task) loggingOut = undefined;
+        })
+        .catch(() => {});
+      return task;
+    },
+    close: () => {
+      if (closing) return closing;
+      closed = true;
+      ++generation;
+      const pending = busy;
+      const logout = loggingOut;
+      closing = Promise.resolve().then(async () => {
+        await barrier.done;
+        await pending?.catch(() => {});
+        await logout?.catch(() => {});
+        const old = client;
+        client = undefined;
+        await old?.shutdown();
+      });
+      const barrier = detach({ status: "closed" });
+      return closing;
+    },
+  };
+  leavingAccounts.set(session, () =>
+    leaving !== undefined && leaving === selected ? leaving : undefined,
+  );
+  switchers.set(session, async (from) => {
+    // An operation that published its outcome may still be finishing.
+    while (busy || loggingOut) {
+      await busy?.catch(() => {});
+      await loggingOut?.catch(() => {});
+    }
+    if (closed || selected !== from) return false;
+    await run(
+      "loginWithBackend",
+      () => {
+        accounts.logout();
+        return accounts.loginWithBackend();
+      },
+      true,
+    );
+    return true;
+  });
+  replacers.set(session, async (open, adopt) => {
+    if (closed) throw new Error("Jazz session is closed");
+    await busy?.catch(() => {});
+    await loggingOut?.catch(() => {});
+    const token = generation;
+    const current = client;
+    const account = selected;
+    if (closed || !current || !account || snapshot.status !== "ready")
+      throw new Error("The Jazz session has no signed-in client to replace");
+    const next = (await open(current, account)) as Client;
+    if (token !== generation || client !== current || closed) {
+      await next.shutdown().catch(() => {});
+      throw superseded();
+    }
+    if (adopt) {
+      adopt(current, next);
+      // Same client, upgraded in place: the core publishes nothing (there is
+      // nothing for a provider to redo), but the public session re-reads
+      // its snapshot's `localFirst`.
+      notifyJazzSessionClientChanged(session);
+      return;
+    }
+    client = next;
+    publish({ status: "ready", account: selected, client: next });
+    // Code that kept the old Db learns it is gone, instead of its queries
+    // going quiet. Framework providers follow the session, not the old Db.
+    (current as WipeableClient).db?.markReplaced?.("replaced");
+    // Children re-render onto the new client first; the old one finishes
+    // uploading its writes before it stops. The swap is done either way: a
+    // slow or failing shutdown of the old client neither holds nor fails it.
+    // One the server refuses can't upload them, and is closed anyway.
+    void stopPastRefusal(current, "Jazz replaced this client").catch((error: unknown) => {
+      console.warn("Jazz could not shut the replaced client down cleanly.", error);
+    });
+  });
+  consumers.set(session, (name) => {
+    const lease: Lease = { name };
+    leases.add(lease);
+    return {
+      acknowledge: (observed) => {
+        // It rendered the session again: later transitions wait for it.
+        lease.stale = false;
+        if (!observed.client && (versions.get(observed) ?? -1) >= version) {
+          lease.waiting?.();
+          lease.waiting = undefined;
+        }
+      },
+      release: () => {
+        leases.delete(lease);
+        lease.waiting?.();
+        lease.waiting = undefined;
+      },
+    };
+  });
+  if (options.decorate) Object.assign(session, options.decorate(session));
+  return Object.freeze(session) as SessionCore<Client> & Extra;
+}
+
+type SigningOutClient = {
+  shutdown(options?: { waitForSync?: boolean }): Promise<void>;
+  db?: {
+    getAuthState?(): { error?: unknown };
+    getSyncStatus?(): { pendingUploads: number };
+    getConfig?(): { driver?: { type?: string } };
+  };
+};
+
+/**
+ * Stop `client` as the session moves on from it (a sign-out, a switch, a
+ * new sign-in, a replacement): upload what the server still accepts, then
+ * stop it. When the server refuses this user's sign-in (their session at
+ * the backend ended, or `jazz.revokeUser`), no retry uploads the rest once
+ * the session has moved on, and failing would leave the session stuck on a
+ * client it can't close, through reloads too: it stops the client anyway
+ * and says what became of those writes (`lead` names what happened). A persistent client keeps them
+ * on this device, under that account, and uploads them when it next opens;
+ * one that keeps nothing (in memory, or thin) loses them. Any refusal counts,
+ * an `expired` credential too: the user is leaving, and no one renews it once
+ * they have. Any other failure (an outage) may pass, so it still fails the
+ * sign-out for the app to retry.
+ */
+async function stopPastRefusal(client: SigningOutClient, lead: string) {
+  try {
+    await client.shutdown({ waitForSync: true });
+  } catch (cause) {
+    const db = client.db;
+    if (!(cause instanceof GracefulShutdownSyncError) || !db?.getAuthState?.().error) throw cause;
+    const writes = db.getSyncStatus?.().pendingUploads ?? 0;
+    const kept = !isThinDb(db as Db) && db.getConfig?.().driver?.type !== "memory";
+    // Warn only about writes left behind: with none, nothing was lost.
+    if (writes > 0)
+      console.warn(
+        kept
+          ? `${lead} with ${writes} write(s) the server refused, as it no longer accepts this user's sign-in. They stay on this device and upload when this account signs in again.`
+          : `${lead} and dropped ${writes} write(s) the server refused, as it no longer accepts this user's sign-in. This client keeps nothing on the device.`,
+        cause.cause,
+      );
+    await client.shutdown();
+  }
+}
