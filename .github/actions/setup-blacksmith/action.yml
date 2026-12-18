@@ -19,6 +19,7 @@ runs:
       run: |
         set -euo pipefail
         echo "JAZZ_TEST_ARTIFACT_LOCK_PATH=${RUNNER_TEMP}/jazz-test-artifacts.lock" >> "${GITHUB_ENV}"
+        echo "npm_config_store_dir=/__w/_boba-cache/pnpm-store" >> "${GITHUB_ENV}"
         test "$(node --version)" = "v24.13.0"
         test "$(pnpm --version)" = "10.14.0"
         rustc --version | grep -F "1.100.0"
@@ -72,7 +73,7 @@ runs:
       run: |
         set -euo pipefail
         socket="${RUNNER_TEMP}/sccache-server.sock"
-        cache_dir="${RUNNER_TEMP}/sccache-local"
+        cache_dir="/__w/_boba-cache/jazz-sccache"
         mkdir -p "${cache_dir}"
         echo "RUSTC_WRAPPER=sccache" >> "${GITHUB_ENV}"
         echo "SCCACHE_BASEDIRS=${GITHUB_WORKSPACE}" >> "${GITHUB_ENV}"
