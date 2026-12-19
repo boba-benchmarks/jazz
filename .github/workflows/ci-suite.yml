@@ -35,7 +35,7 @@ jobs:
       fail-fast: false
       matrix:
         lane: [1, 2]
-    runs-on: coldtea-boba
+    runs-on: coldtea-boba-8vcpu
     timeout-minutes: 20
     container:
       image: ghcr.io/garden-co/jazz-ci-toolchain@sha256:876077e2099226423646748686e4a383e586d8b673df15e51d9cffffaee536c1
