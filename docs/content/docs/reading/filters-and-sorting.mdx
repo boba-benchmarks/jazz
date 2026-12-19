@@ -1,0 +1,285 @@
+---
+title: Filters, Sorting & Pagination
+description: "Learn how to filter rows with where(), sort them with orderBy() and page through them with limit and offset."
+reviewedAt: "b29b48d1a"
+---
+
+import WhereOperatorsTable from "../../partials/where-operators-table.mdx";
+
+## Filters
+
+Use `where(...)` to filter rows. Pass the columns you want to match on&hairsp;—&hairsp;all conditions are combined with `AND`. OR filters are not supported in queries; use multiple queries if you need disjoint result sets.
+
+<WhereOperatorsTable />
+
+<Tabs groupId="jazz-environment" items={["TypeScript", "Effect", "Rust", "Swift", "Kotlin", "Go"]} persist updateAnchor>
+  <Tab value="TypeScript">
+    <include cwd lang="ts">
+      ../examples/docs/todo-client-localfirst-ts/src/docs-snippets.ts#reading-filters-ts
+    </include>
+
+    <include cwd lang="ts">
+      ../examples/docs/todo-client-localfirst-ts/src/docs-snippets.ts#reading-where-operators-ts
+    </include>
+
+  </Tab>
+  <Tab value="Effect">
+    <include cwd lang="ts">
+      ../examples/docs/todo-effect/src/docs-snippets.ts#reading-filters-effect
+    </include>
+
+    <include cwd lang="ts">
+      ../examples/docs/todo-effect/src/docs-snippets.ts#reading-where-operators-effect
+    </include>
+
+  </Tab>
+  <Tab value="Rust">
+    <include cwd lang="rust">
+      ../examples/docs/todo-server-rs/src/docs_snippets.rs#reading-filters-rust
+    </include>
+
+    <include cwd lang="rust">
+      ../examples/docs/todo-server-rs/src/docs_snippets.rs#where-eq-ne-rust
+    </include>
+
+    <include cwd lang="rust">
+      ../examples/docs/todo-server-rs/src/docs_snippets.rs#where-numeric-rust
+    </include>
+
+    <include cwd lang="rust">
+      ../examples/docs/todo-server-rs/src/docs_snippets.rs#where-contains-rust
+    </include>
+
+    <include cwd lang="rust">
+      ../examples/docs/todo-server-rs/src/docs_snippets.rs#where-null-rust
+    </include>
+
+  </Tab>
+  <Tab value="Swift">
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#reading-filters-swift
+    </include>
+
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#where-eq-ne-swift
+    </include>
+
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#where-numeric-swift
+    </include>
+
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#where-contains-swift
+    </include>
+
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#where-null-swift
+    </include>
+
+  </Tab>
+  <Tab value="Kotlin">
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#reading-filters-kotlin
+    </include>
+
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#where-eq-ne-kotlin
+    </include>
+
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#where-numeric-kotlin
+    </include>
+
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#where-contains-kotlin
+    </include>
+
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#where-null-kotlin
+    </include>
+
+  </Tab>
+  <Tab value="Go">
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#reading-filters-go
+    </include>
+
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#where-eq-ne-go
+    </include>
+
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#where-numeric-go
+    </include>
+
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#where-contains-go
+    </include>
+
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#where-null-go
+    </include>
+
+  </Tab>
+</Tabs>
+
+## Sorting
+
+Sort results with `orderBy(...)`. Pass a column name and optionally `"asc"` or `"desc"`.
+
+<Callout type="warn">
+  Always sort **before** paginating. Unsorted items may not appear on the same page across all
+  queries.
+</Callout>
+
+<Tabs groupId="jazz-environment" items={["TypeScript", "Effect", "Rust", "Swift", "Kotlin", "Go"]} persist updateAnchor>
+  <Tab value="TypeScript">
+    <include cwd lang="ts">
+      ../examples/docs/todo-client-localfirst-ts/src/docs-snippets.ts#reading-sorting-ts
+    </include>
+  </Tab>
+  <Tab value="Effect">
+    <include cwd lang="ts">
+      ../examples/docs/todo-effect/src/docs-snippets.ts#reading-sorting-effect
+    </include>
+  </Tab>
+  <Tab value="Rust">
+    <include cwd lang="rust">
+      ../examples/docs/todo-server-rs/src/docs_snippets.rs#reading-sorting-rust
+    </include>
+
+  </Tab>
+  <Tab value="Swift">
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#reading-sorting-swift
+    </include>
+
+  </Tab>
+  <Tab value="Kotlin">
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#reading-sorting-kotlin
+    </include>
+
+  </Tab>
+  <Tab value="Go">
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#reading-sorting-go
+    </include>
+
+  </Tab>
+</Tabs>
+
+### Sorting by an enum
+
+An enum column (`{ "enum": [...] }`) sorts its variants in the order your schema declares them, not
+alphabetically. Reordering the variants, or adding one in the middle, changes the sort order
+from that schema version on. Clients still on an older schema version sort by their own
+declaration order. `min`, `max` and range filters such as `gt` follow the same order.
+
+## Pagination
+
+Jazz supports both **cursor-based** and **offset-based** pagination. Use cursor pagination for sequential browsing through large or frequently changing results. Use offset pagination when you need numbered pages or direct page jumps.
+
+### Cursor-based pagination
+
+Use `limit(n)` to set the page size. To fetch the next page, pass the last row of the previous page to `.after(lastRow)` (`.After(lastRow)` in Go). These examples read 20 todos at a time in title order.
+
+<Tabs
+  groupId="jazz-environment"
+  items={["TypeScript", "Swift", "Kotlin", "Go"]}
+  persist
+  updateAnchor
+>
+  <Tab value="TypeScript">
+    <include cwd lang="ts">
+      ../examples/docs/todo-client-localfirst-ts/src/docs-snippets.ts#reading-cursor-pagination-ts
+    </include>
+  </Tab>
+  <Tab value="Swift">
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#reading-cursor-pagination-swift
+    </include>
+  </Tab>
+  <Tab value="Kotlin">
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#reading-cursor-pagination-kotlin
+    </include>
+  </Tab>
+  <Tab value="Go">
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#reading-cursor-pagination-go
+    </include>
+  </Tab>
+</Tabs>
+
+The cursor uses the selected sort values and the row ID. Jazz breaks ties by ID
+in the final sort column's direction, so todos with the same title can span
+pages. The next page starts just after the last row you saw, even if that row has since been deleted.
+Each page reads the current data, so edits to a sort value can move a row across the boundary.
+
+Call `.orderBy()` before `.after()` and include every sort column. With no explicit order, Jazz pages by ascending ID.
+
+### Offset-based pagination
+
+You can use `offset(n)` instead of `after(lastRow)` to skip rows in the query's sort order.
+For example, `offset(50).limit(25)` returns up to 25 rows starting with the 51st.
+`offset` still reads every skipped row: the previous example scans 75 rows. For long lists, page by a cursor instead.
+
+<Tabs groupId="jazz-environment" items={["TypeScript", "Effect", "Rust", "Swift", "Kotlin", "Go"]} persist updateAnchor>
+  <Tab value="TypeScript">
+    <include cwd lang="ts">
+      ../examples/docs/todo-client-localfirst-ts/src/docs-snippets.ts#reading-pagination-ts
+    </include>
+  </Tab>
+  <Tab value="Effect">
+    <include cwd lang="ts">
+      ../examples/docs/todo-effect/src/docs-snippets.ts#reading-pagination-effect
+    </include>
+  </Tab>
+  <Tab value="Rust">
+    <include cwd lang="rust">
+      ../examples/docs/todo-server-rs/src/docs_snippets.rs#reading-pagination-rust
+    </include>
+
+  </Tab>
+  <Tab value="Swift">
+    <include cwd lang="swift">
+      ../examples/docs/todo-client-swift/Sources/TodoDocs/DocsSnippets.swift#reading-pagination-swift
+    </include>
+
+  </Tab>
+  <Tab value="Kotlin">
+    <include cwd lang="kotlin">
+      ../examples/docs/todo-client-kotlin/src/main/kotlin/todoclient/DocsSnippets.kt#reading-pagination-kotlin
+    </include>
+
+  </Tab>
+  <Tab value="Go">
+    <include cwd lang="go">
+      ../examples/docs/todo-client-go/snippets_test.go#reading-pagination-go
+    </include>
+
+  </Tab>
+</Tabs>
+
+## Values over 64 KB
+
+A `string`, `bytes` or `json` value over 64 KB is stored in chunks, and filters and sorting
+never read those chunks. A text column with a `text`, `markdown` or `html` merge strategy
+is chunked from 4 KB, so typing into a long document stays cheap; everything below applies
+to its values over 4 KB. Shorter values filter and sort as described above. A value over
+64 KB is compared by identity instead of by content:
+
+- A filter literal over 64 KB in `eq`, `ne` or `in` is rejected with a "not supported yet"
+  error, and a literal of 64 KB or less never equals such a value.
+- Comparing two columns, joining on them, or grouping by them only treats two such values
+  as equal when they are the same stored value. Two equal values written separately, or
+  one edited in place, may compare as different.
+- Range comparisons (`gt`, `gte`, `lt`, `lte`, where a query or policy offers them) and
+  `contains` never match it.
+- In ascending order it sorts before every shorter value, after rows where the column is
+  null. It sorts in no meaningful order relative to other values over 64 KB.
+
+Reading the value, in whole or [in part](/docs/reading/includes-and-relations#partial-large-values),
+always returns its full content. If you need content equality, search, or ordering on long
+values, let us know: these are limits we plan to lift when someone needs them.

@@ -1,0 +1,4 @@
+{
+  "extends": "../../tsconfig.tests.json",
+  "include": ["./*.ts", "./*.tsx", "../../src/types/jazz-wasm-mutation-error.d.ts"]
+}
