@@ -1,0 +1,23 @@
+[package]
+name = "jazz-example-permissioned-resources-benchmark"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+zstd = "0.13.3"
+jazz = { workspace = true, features = ["testing"] }
+jazz-benchmark-guard = { path = "../../../crates/benchmark-guard" }
+jazz-native-relay = { path = "../../../crates/jazz-native-relay" }
+tempfile = "3.27.0"
+
+[dev-dependencies]
+divan.workspace = true
+
+[[bench]]
+name = "walltime"
+harness = false
+
+[[bin]]
+name = "permissioned-resources-profile"
+path = "src/bin/profile.rs"
