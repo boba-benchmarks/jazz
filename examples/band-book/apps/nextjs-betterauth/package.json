@@ -1,0 +1,44 @@
+{
+  "name": "band-book-nextjs-betterauth",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "prebuild": "node src/lib/build-config.mjs",
+    "build": "jazz-tools generate && next build",
+    "start": "next start",
+    "typecheck": "tsrs --noEmit",
+    "test": "vitest run",
+    "screenshots": "node tests/e2e/flows.mjs",
+    "test:e2e": "playwright test",
+    "test:e2e:sheet": "node tests/e2e/song-sheet.mjs"
+  },
+  "dependencies": {
+    "@astryxdesign/core": "0.6.3",
+    "@garden-co/design": "github:garden-co/design#fe96522c2484b894380fab7f0217b76ee4bda3a2",
+    "better-auth": "1.7.22",
+    "jazz-napi": "workspace:*",
+    "jazz-tools": "workspace:*",
+    "next": "catalog:default",
+    "prosemirror-commands": "^1.7.1",
+    "prosemirror-history": "^1.5.0",
+    "prosemirror-inputrules": "^1.5.1",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-markdown": "^1.13.9",
+    "prosemirror-model": "^1.25.4",
+    "prosemirror-schema-list": "^1.5.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.41.7",
+    "react": "19.2.4",
+    "react-dom": "19.2.4"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.58.2",
+    "@types/node": "catalog:default",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "catalog:default",
+    "vitest": "catalog:default"
+  }
+}
