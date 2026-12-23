@@ -72,7 +72,8 @@ runs:
       run: |
         set -euo pipefail
         socket="${RUNNER_TEMP}/sccache-server.sock"
-        cache_dir="${RUNNER_TEMP}/sccache-local"
+        [[ "${JAZZ_SCCACHE_SALT:-}" =~ ^[A-Za-z0-9]*$ ]] || { echo "sccache_salt: letters and digits only" >&2; exit 1; }
+        cache_dir="/__w/_boba-cache/jazz-sccache${JAZZ_SCCACHE_SALT:+-${JAZZ_SCCACHE_SALT}}"
         mkdir -p "${cache_dir}"
         echo "RUSTC_WRAPPER=sccache" >> "${GITHUB_ENV}"
         echo "SCCACHE_BASEDIRS=${GITHUB_WORKSPACE}" >> "${GITHUB_ENV}"
