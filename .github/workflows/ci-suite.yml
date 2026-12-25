@@ -2,8 +2,9 @@
 # typescript-browser-2 partitions:
 # started by hand, nothing else runs.
 #
-# Browser-1 runs the examples and jazz-tools shard 1 together on Boba,
-# then Inspector on the runner.
+# Browser-1 runs the examples and jazz-tools shard 1 together on Boba.
+# Inspector runs in a job of its own: upstream's browser-1 runs it beside
+# those suites, on one machine.
 # Browser-2 runs shard 2 then the storage-quota and transport checks.
 # Upstream's credentialed sccache S3 and Turbo remote cache are not used.
 name: CI suite
@@ -23,6 +24,25 @@ on:
         description: Any new value starts sccache in an empty folder (empty = the kept folder, as before)
         type: string
         default: ""
+      browser1_vcpu:
+        description: vCPUs of browser-1's runner and of each of its copies
+        type: choice
+        options: ["2", "3", "4", "6", "8"]
+        default: "4"
+      browser2_vcpu:
+        description: vCPUs of browser-2's runner and of each of its copies
+        type: choice
+        options: ["2", "3", "4", "6", "8"]
+        default: "4"
+      inspector_vcpu:
+        description: vCPUs of the Inspector job's runner
+        type: choice
+        options: ["2", "3", "4", "6", "8"]
+        default: "4"
+      max_workers:
+        description: Diagnosis only, not for a published figure - passes --maxWorkers to Vitest (empty = Jazz's own 4)
+        type: string
+        default: ""
 
 env:
   CACHE_SCOPE_REPOSITORY_ID: ${{ github.repository_id }}
@@ -34,8 +54,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [1, 2]
-    runs-on: coldtea-boba-8vcpu
+        lane: [1, 2, inspector]
+    runs-on: ${{ format('coldtea-boba-{0}vcpu', matrix.lane == 1 && inputs.browser1_vcpu || matrix.lane == 2 && inputs.browser2_vcpu || inputs.inspector_vcpu) }}
     timeout-minutes: 20
     container:
       image: ghcr.io/garden-co/jazz-ci-toolchain@sha256:876077e2099226423646748686e4a383e586d8b673df15e51d9cffffaee536c1
@@ -67,8 +87,9 @@ jobs:
           pnpm exec playwright install --dry-run chromium
           pnpm test:typescript-consumers --shard examples
       # As upstream's warm-native-builds job does for main: later runs restore it.
+      # Inspector saves it: upstream's browser partitions save nothing.
       - name: Save native correctness builds
-        if: matrix.lane == 2 && steps.native-builds.outputs.cache-hit != 'true'
+        if: matrix.lane == 'inspector' && steps.native-builds.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
         with:
           path: node_modules/.cache/jazz-native-builds
@@ -91,6 +112,7 @@ jobs:
       # complement; exclude just those files, not any of the examples.
       - name: Select jazz-tools browser shard ${{ matrix.lane }}/2
         id: shard
+        if: matrix.lane != 'inspector'
         working-directory: packages/jazz-tools
         run: |
           node --input-type=module <<'JS'
@@ -124,14 +146,14 @@ jobs:
           config: >-
             ${{ matrix.lane == 1 && 'examples/band-chat/apps/nextjs-betterauth/vitest.config.browser.ts examples/record-player/apps/next-betterauth/vitest.config.browser.ts examples/auth-workos-chat/vitest.config.browser.ts' || '' }}
             packages/jazz-tools/vitest.config.browser.ts
-          args: ${{ steps.shard.outputs.args }}
+          args: ${{ steps.shard.outputs.args }}${{ inputs.max_workers && format(' --maxWorkers={0}', inputs.max_workers) || '' }}
           outputs: ${{ matrix.lane == 1 && 'examples/band-chat/apps/nextjs-betterauth/.vitest/attachments' || '' }}
           turbo: ${{ inputs.turbo }}
           fail-fast: false
           check-name: Boba (test-ts browser-${{ matrix.lane }}, Vitest)
 
       - name: Run the inspector's Playwright suite on the runner
-        if: ${{ !cancelled() && matrix.lane == 1 && steps.shard.outcome == 'success' }}
+        if: matrix.lane == 'inspector'
         run: bash dev/gates/with-test-env.sh bash -c 'pnpm --filter inspector run test:browser'
 
       # browser-2 ends with these two, through the same environment filter
