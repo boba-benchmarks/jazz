@@ -14,7 +14,7 @@
 )]
 
 //! Jazz is the local-first database. The public reading order is the
-//! Rebuild trial note 4.
+//! Rebuild trial note 5.
 //! [`db`] facade (SQLite storage, query execution, policies and sync) ->
 //! [`schema`] / [`query`] (Jazz's schema, query and policy model) ->
 //! [`protocol`] (schema versions, lenses and branch views) -> [`records`]
