@@ -1,0 +1,1436 @@
+/* Astryx layers sit below Tailwind utilities so utility classes still win. */
+@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;
+
+@import "tailwindcss";
+@import "fumadocs-ui/css/neutral.css";
+@import "fumadocs-ui/css/preset.css";
+
+:root {
+  --font-sans:
+    "body_font", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+  --font-display:
+    "main_font", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+    "Segoe UI Symbol", "Noto Color Emoji";
+  --font-mono:
+    "code_font", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
+  --default-font-family: var(--font-sans);
+  --default-mono-font-family: var(--font-mono);
+}
+
+html {
+  font-family: var(--font-sans);
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--font-display);
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.prose {
+  max-width: 40rem;
+}
+
+.prose :where(p, li, blockquote, dd, td, th) {
+  line-height: 1.5;
+}
+
+:where(code, kbd, samp) {
+  letter-spacing: -0.04em;
+}
+
+/* Diagram engine theme adapter — the ONLY coupling point between the
+   framework-agnostic diagram engine (components/mdx/diagram/*) and fumadocs.
+   The engine reads --diagram-* only; here we point those at the fumadocs
+   tokens so the diagrams follow the site theme (incl. dark mode) for free.
+   --diagram-accent is intentionally NOT mapped: the brand-blue trace colour
+   is theme-independent by design. */
+.diagram-host {
+  --diagram-bg: var(--color-fd-background);
+  --diagram-border: var(--color-fd-border);
+  --diagram-edge: var(--color-fd-muted-foreground);
+  --diagram-card: var(--color-fd-card);
+  --diagram-card-muted: var(--color-fd-muted);
+  --diagram-fg: var(--color-fd-foreground);
+  --diagram-muted: var(--color-fd-muted-foreground);
+}
+
+/* Docs pages (Astryx). Astryx components carry no outer margins, so the
+   article sets the vertical rhythm between MDX blocks here. */
+.docs-body {
+  max-width: 46rem;
+}
+
+.docs-body :is(.docs-heading, [id]) {
+  scroll-margin-top: 5rem;
+}
+
+.docs-body h2.docs-heading {
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.docs-body :is(h3, h4, h5, h6).docs-heading {
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+}
+
+.docs-body .docs-block {
+  margin-block: 1rem;
+}
+
+.docs-body :is(ul, ol) {
+  margin-block: 1rem;
+  padding-inline-start: 1.5rem;
+  line-height: 1.6;
+}
+
+.docs-body ul {
+  list-style: disc;
+}
+
+.docs-body ol {
+  list-style: decimal;
+}
+
+.docs-body li + li,
+.docs-body li > :is(ul, ol) {
+  margin-top: 0.375rem;
+}
+
+.docs-body .docs-callout > :first-child {
+  margin-top: 0;
+}
+
+.docs-body .docs-callout > :last-child {
+  margin-bottom: 0;
+}
+
+.docs-body img {
+  border-radius: 0.5rem;
+}
+
+/* Astryx links are inline-flex (room for an icon), so a long link moves to
+   the next line as one box instead of wrapping with the text around it. */
+.docs-body .astryx-link {
+  display: inline !important;
+}
+
+/* The outline follows the reader; it needs the width of a wide screen. */
+.docs-toc-panel {
+  position: sticky;
+  top: 5rem;
+  align-self: start;
+  padding-top: 2rem;
+}
+
+@media (max-width: 1279px) {
+  .docs-toc-panel {
+    display: none;
+  }
+}
+
+/* Astryx tables bleed into their container's padding (for tables flush with
+   a card edge). Docs tables sit in the article text column, so they keep to
+   it; otherwise every table overflows by the layout's 32px padding on each
+   side and scrolls in both directions. */
+.docs-table {
+  --container-padding-inline-start: 0px;
+  --container-padding-inline-end: 0px;
+  --container-padding-block-start: 0px;
+  --container-padding-block-end: 0px;
+}
+
+/* Below 1360px the centred search field would collide with the start
+   links, so it collapses to an icon button. */
+@media (max-width: 1359px) {
+  .site-search-wide {
+    display: none;
+  }
+}
+@media (min-width: 1360px) {
+  .site-search-narrow {
+    display: none;
+  }
+}
+/* The top nav's search trigger reads as a field: label left, shortcut right. */
+.site-search-field > button {
+  justify-content: flex-start;
+}
+.site-search-field > button > span > span:last-child {
+  flex: 1;
+}
+
+/* Homepage and blog: the site's page background (not Astryx's surface) and
+   the 1400px layout width their sections centre within. */
+.site-page-shell {
+  --fd-layout-width: 1400px;
+  /* The sticky top nav's height, including its bottom border, for content
+     that sticks below it. */
+  --site-nav-height: 65px;
+}
+/* Below the drawer breakpoint the bar holds only icon buttons. */
+@media (max-width: 767px) {
+  .site-page-shell {
+    --site-nav-height: 61px;
+  }
+}
+.site-page-shell .astryx-app-shell,
+.site-page-shell .astryx-app-shell-header {
+  background-color: var(--color-background-body);
+}
+/* Without a sidebar the bar spans the same centred width as the content and
+   footer, so the logo lines up with the text's left edge and the last icon
+   with its right edge. The heading's and icon buttons' own insets are pulled
+   back so the glyphs themselves sit on those lines. */
+.site-page-shell .astryx-top-nav {
+  max-width: var(--fd-layout-width);
+  margin-inline: auto;
+}
+.site-page-shell .astryx-top-nav-heading {
+  margin-inline-start: -8px;
+}
+.site-page-shell .site-nav-end {
+  margin-inline-end: -6px;
+}
+
+/* Callout bodies written in MDX use the Banner's own description style
+   (size, leading, colour), like callouts built in components. */
+.docs-callout .astryx-text {
+  font-size: inherit;
+  line-height: inherit;
+  color: inherit;
+}
+/* Banner descriptions default to the secondary text colour, which drops below
+   AA on the tinted warning and error backgrounds; callout prose is primary
+   text, and its links keep that colour with an underline to stand out. */
+.docs-callout {
+  color: var(--color-text-primary);
+}
+.docs-callout a {
+  color: inherit;
+  text-decoration-line: underline;
+}
+.docs-callout .astryx-code {
+  font-size: inherit;
+}
+
+/* Snippet filenames default to small comment-coloured text, which is easy
+   to miss; in docs they label the file, so show them at body size in the
+   primary text colour. */
+.docs-body .astryx-code-block-title {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+  color: var(--color-text-primary);
+}
+
+/* Homepage diagrams (components/home/diagrams.tsx), in the style of the
+   Jazz print material: square boxes, mono labels, thin wires with open
+   arrowheads. Blue = local, mint = global, periwinkle = in flight. Sizes
+   are SVG user units. */
+.home-diagram {
+  font-family: var(--font-family-code);
+}
+/* Only the text takes the pointer, so a label under a wire or inside a box
+   can always be selected (and a preview comment attached to it). */
+.home-diagram :is(rect, path, line, circle, polyline, polygon) {
+  pointer-events: none;
+}
+.home-diagram text {
+  pointer-events: auto;
+  user-select: text;
+}
+/* Fig. 1's client slots: a thin and a local-first slot each take turns
+   between their kinds of client, with a short cross-fade. Hidden ones are
+   also unselectable. */
+.home-diagram .dg-cycle {
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+.home-diagram .dg-cycle-2 {
+  animation-name: dg-cycle-2;
+  animation-duration: 12s;
+}
+.home-diagram .dg-cycle-3 {
+  animation-name: dg-cycle-3;
+  animation-duration: 18s;
+}
+@keyframes dg-cycle-2 {
+  0%,
+  45% {
+    opacity: 1;
+    visibility: visible;
+  }
+  50%,
+  95% {
+    opacity: 0;
+    visibility: hidden;
+  }
+  100% {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+@keyframes dg-cycle-3 {
+  0%,
+  30% {
+    opacity: 1;
+    visibility: visible;
+  }
+  33.3%,
+  96.7% {
+    opacity: 0;
+    visibility: hidden;
+  }
+  100% {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-diagram .dg-cycle {
+    animation: none;
+  }
+  .home-diagram .dg-cycle-rest {
+    visibility: hidden;
+  }
+}
+.home-diagram .dg-stroke-ink {
+  stroke: var(--color-text-primary);
+}
+.home-diagram .dg-stroke-blue {
+  stroke: var(--color-jazz-blue);
+}
+.home-diagram .dg-stroke-mint {
+  stroke: var(--color-jazz-mint);
+}
+.home-diagram .dg-stroke-periwinkle {
+  stroke: var(--color-jazz-periwinkle);
+}
+.home-diagram .dg-stroke-muted {
+  stroke: var(--color-text-secondary);
+}
+.home-diagram .dg-fill-ink {
+  fill: var(--color-text-primary);
+}
+.home-diagram .dg-fill-blue {
+  fill: var(--color-jazz-blue);
+}
+.home-diagram .dg-fill-mint {
+  fill: var(--color-jazz-mint);
+}
+.home-diagram .dg-fill-periwinkle {
+  fill: var(--color-jazz-periwinkle);
+}
+.home-diagram .dg-fill-muted {
+  fill: var(--color-text-secondary);
+}
+.home-diagram .dg-box {
+  fill: var(--color-background-card);
+  stroke-width: 2;
+}
+.home-diagram .dg-box-dash {
+  fill: none;
+  stroke-width: 2;
+  stroke-dasharray: 6 6;
+}
+.home-diagram .dg-wire,
+.home-diagram .dg-chevron {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+/* A solid band of the figure's background under a wire, so it cuts through
+   the lines it crosses. */
+.home-diagram .dg-halo {
+  fill: none;
+  stroke: var(--color-background-card);
+  stroke-width: 6;
+  stroke-linecap: butt;
+  stroke-linejoin: round;
+}
+.home-diagram .dg-wire-dashed {
+  stroke-dasharray: 4 4;
+}
+.home-diagram .dg-lane {
+  fill: none;
+  stroke-width: 2.5;
+}
+.home-diagram .dg-region {
+  fill: none;
+  stroke: var(--color-text-secondary);
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+.home-diagram .dg-bracket {
+  fill: none;
+  stroke: var(--color-text-secondary);
+  stroke-width: 1;
+}
+.home-diagram .dg-title {
+  font-size: 15px;
+  font-weight: var(--font-weight-medium);
+}
+.home-diagram .dg-detail {
+  font-size: 12px;
+  font-weight: var(--font-weight-normal);
+}
+/* Low specificity, so a dg-fill-* tone can highlight a detail line. */
+.home-diagram :where(.dg-detail) {
+  fill: var(--color-text-secondary);
+}
+.home-diagram .dg-small {
+  font-size: 11px;
+}
+.home-diagram .dg-label {
+  font-size: 12px;
+}
+.home-diagram .dg-struck {
+  text-decoration: line-through;
+}
+.home-diagram .dg-grid {
+  stroke: var(--color-border);
+  stroke-width: 1;
+}
+.home-diagram .dg-rule {
+  stroke-width: 1.5;
+}
+.home-diagram .dg-hot {
+  fill: var(--color-jazz-blue-tint);
+}
+
+/* Site footer (components/site/site-footer.tsx). */
+.site-footer {
+  border-top: 1px solid var(--color-border);
+}
+.site-footer-base {
+  border-top: 1px solid var(--color-border);
+}
+.site-footer-link {
+  text-decoration: none;
+}
+.site-footer-link:hover {
+  text-decoration: underline;
+}
+.site-footer-maker {
+  display: inline-flex;
+  justify-self: start;
+  color: var(--color-text-secondary);
+  transition: color 150ms;
+}
+.site-footer-maker:hover {
+  color: var(--color-text-primary);
+}
+
+/* Homepage sections below the hero (app/(home)/page.tsx). */
+.home-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: var(--fd-layout-width);
+  padding-inline: var(--spacing-4);
+}
+.home-section {
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--spacing-12) calc(var(--spacing-12) * 1.5);
+}
+/* A section that continues the steps of the one above: no rule between them. */
+.home-section.home-section-continued {
+  border-top: 0;
+  padding-top: 0;
+}
+/* Inverted, circled step number in front of a section heading. The outer
+   box is one heading line tall, so the circle centers on the first line
+   however the title wraps. */
+.home-anchor.home-step-heading {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4em;
+}
+.home-step {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 1lh;
+}
+.home-step-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8em;
+  height: 1.8em;
+  border-radius: 9999px;
+  background-color: var(--color-text-primary);
+  color: var(--color-background-body);
+  font-size: 0.5em;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1;
+}
+.home-step-number {
+  display: block;
+  font-size: 1.25em;
+  text-box: trim-both cap alphabetic;
+}
+/* Hero pattern (a live stipple canvas, see components/brand/stipple-presets.ts),
+   pinned to the hero's top-right corner. Tune these in devtools on
+   `.home-hero`: --pattern-width (the canvas width; its height follows the
+   pattern's 1.1 aspect ratio), --pattern-top / --pattern-right (offsets from
+   that corner), --pattern-opacity. Dots and ribs keep a fixed on-screen size
+   whatever the canvas size, so wider screens show more of them:
+   --pattern-dot-radius, --pattern-dot-spacing, and --pattern-rib-unit (each
+   rib is its pattern width, 0.2 across or 0.12 down, times this). */
+.home-hero {
+  --pattern-width: 100%;
+  --pattern-dot-radius: 1.1px;
+  --pattern-dot-spacing: 2.5px;
+  --pattern-rib-unit: 450px;
+  --pattern-top: 0px;
+  --pattern-right: 0px;
+  --pattern-opacity: 1;
+  --pattern-fade: 0.5;
+  position: relative;
+  overflow: clip;
+  /* Clips the fixed pattern too, which overflow alone would not. */
+  clip-path: inset(0);
+  isolation: isolate;
+}
+@media (max-width: 639px) {
+  .home-hero {
+    --pattern-width: 190%;
+    --pattern-rib-unit: 320px;
+  }
+}
+/* Fixed to the viewport, so the page scrolls over it. */
+.home-hero-pattern {
+  position: fixed;
+  z-index: -1;
+  top: var(--pattern-top);
+  right: var(--pattern-right);
+  width: var(--pattern-width);
+  aspect-ratio: 1.1;
+  max-width: none;
+  opacity: var(--pattern-opacity);
+  transition: opacity 600ms ease-out;
+  pointer-events: none;
+  user-select: none;
+}
+/* A wash of the page background over the pattern, strongest behind the
+   intro paragraph at the bottom left, so the text stays readable. Tune
+   --pattern-fade (its strongest opacity) on `.home-hero`. */
+.home-hero-fade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(
+    to top right,
+    color-mix(in srgb, var(--color-background-body) calc(var(--pattern-fade) * 100%), transparent),
+    transparent 60%
+  );
+}
+/* Fades in once the canvas has drawn. */
+.home-hero-pattern:not([data-drawn]) {
+  opacity: 0;
+}
+.home-anchor {
+  scroll-margin-top: 5rem;
+}
+/* Section headings (display-2 and display-3) set a touch looser than
+   Astryx's -0.04em. */
+.astryx-heading.display-2,
+.astryx-heading.display-3 {
+  letter-spacing: -0.03em;
+}
+.home-prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  color: var(--color-text-secondary);
+  max-width: 38rem;
+}
+.home-prose p,
+.home-prose li {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+.home-prose ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-1);
+  padding-left: 1.25em;
+  list-style: disc;
+}
+.home-figure {
+  margin: 0;
+  padding: var(--spacing-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-card);
+}
+/* The deployment diagram takes two thirds, the three principles stack in the
+   remaining third; below desktop width they sit full width under it. */
+.home-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-10);
+}
+@media (min-width: 1024px) {
+  .home-overview {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  /* The video sets the row height; the list scrolls if it is taller. */
+  .home-reel-side {
+    position: relative;
+  }
+  .home-reel-side > .home-reel-list {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    align-content: start;
+  }
+}
+.home-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-8);
+}
+.home-feature {
+  display: grid;
+  gap: var(--spacing-8);
+  border-top: 1px solid var(--color-border);
+  padding-block: var(--spacing-10);
+}
+.home-feature:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+@media (min-width: 1024px) {
+  .home-feature {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    align-items: start;
+  }
+  .home-feature-text {
+    grid-column: span 5;
+  }
+  .home-feature-figure {
+    grid-column: 6 / span 7;
+  }
+}
+.home-code {
+  height: 100%;
+}
+/* Figures: the frame holds the figure surface and its caption. The margin
+   reset sits in the base layer so spacing utilities such as mt-12 on a
+   figure still apply. */
+@layer base {
+  .home-figure-frame {
+    margin: 0;
+  }
+}
+.home-figure-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-3);
+  min-width: 0;
+}
+.home-statement {
+  max-width: 56rem;
+}
+/* Two code windows side by side on desktop, stretched to the same height;
+   stacked on narrower screens. */
+.home-code-pair {
+  display: grid;
+  /* One column that never grows past the container, so long lines scroll
+     inside their window instead of widening the page. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-6);
+}
+@media (min-width: 1024px) {
+  .home-code-pair {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+}
+/* Two panes stacked in one column, together as tall as their neighbour. */
+.home-code-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--spacing-6);
+}
+.home-code-stack > .home-code-window {
+  flex: 1 1 auto;
+}
+.home-code-window {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-container);
+  background-color: var(--color-background-card);
+  overflow: hidden;
+}
+.home-code-window > nav {
+  padding-top: var(--spacing-2);
+  padding-inline: var(--spacing-3);
+}
+/* The code sits on the window's own card background, not the tinted
+   code-block surface. */
+.home-code-window .home-code {
+  border: 0;
+  border-radius: 0;
+  background-color: var(--color-background-card);
+}
+/* Example walkthroughs: the video takes two thirds, the list of examples
+   the last third (stacked below on narrow screens). */
+.home-reel {
+  display: grid;
+  gap: var(--spacing-6);
+}
+@media (min-width: 1024px) {
+  .home-reel {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  /* The video sets the row height; the list scrolls if it is taller. */
+  .home-reel-side {
+    position: relative;
+  }
+  .home-reel-side > .home-reel-list {
+    position: absolute;
+    inset: 0;
+    overflow-y: auto;
+    align-content: start;
+  }
+}
+.home-reel-stage {
+  overflow: hidden;
+  border-radius: var(--radius-element);
+  background-color: #000;
+}
+.home-reel-video {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  aspect-ratio: 1280 / 892;
+  object-fit: contain;
+}
+.home-reel-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-reel-item {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  overflow: hidden;
+  padding: var(--spacing-1_5, 6px) var(--spacing-3);
+  border: 0;
+  border-radius: var(--radius-element);
+  background: none;
+  color: var(--color-text-primary);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.home-reel-item:hover {
+  background-color: var(--color-background-muted);
+}
+.home-reel-item[aria-current="true"] {
+  background-color: var(--color-background-card);
+  box-shadow: inset 0 0 0 1px var(--color-border);
+}
+.home-reel-title {
+  font-weight: 600;
+}
+.home-reel-subtitle {
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.3;
+}
+.home-reel-progress {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 2px;
+  background-color: var(--color-accent);
+  transform-origin: left;
+}
+.home-reel-more .home-reel-title {
+  color: var(--color-accent);
+  font-weight: 500;
+}
+.home-posts {
+  display: grid;
+  gap: var(--spacing-8);
+  list-style: none;
+  padding: 0;
+}
+@media (min-width: 768px) {
+  .home-posts {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.home-post {
+  position: relative;
+  border-top: 1px solid var(--color-border-emphasized);
+  padding-top: var(--spacing-5);
+}
+.home-post-link {
+  color: inherit;
+  text-decoration: none;
+}
+.home-post-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.home-post:hover .home-post-link {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+@media (max-width: 767px) {
+  /* Keep diagram text legible on phones: scroll the figure sideways
+     instead of shrinking it. */
+  .home-figure {
+    padding: var(--spacing-4);
+    overflow-x: auto;
+  }
+  .home-figure > svg {
+    min-width: 34rem;
+  }
+  .home-figure-wide .home-figure > svg {
+    min-width: 44rem;
+  }
+}
+.home-figure-wide .home-figure > svg {
+  max-width: 64rem;
+  margin-inline: auto;
+}
+/* Three value columns under one sticky header row, with each topic as its own
+   full-width row above its values: narrow enough for phones without sideways
+   scrolling. Sticky needs the page as its scroller, so neither the frame nor
+   the table's own scroll wrapper may scroll; clip keeps the rounded corners. */
+/* Pricing table. Below 900px: no outer card; each topic ("Setup",
+   "Topology", ...) sits on the page above a rounded three-column box of
+   values, and the sticky header is a box of its own. From 900px: the topics
+   move into a left column on the page, and the values form one ordinary
+   table with a single rounded outline. */
+.home-table {
+  --home-table-radius: var(--radius-container);
+  --home-table-line: 1px solid var(--color-border);
+}
+.home-table .astryx-table-scroll-wrapper,
+.home-table [data-scroll-content] {
+  overflow: visible;
+}
+.home-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.home-table th,
+.home-table td {
+  border-bottom: 0;
+}
+.home-table thead th {
+  position: sticky;
+  top: var(--site-nav-height);
+  z-index: 1;
+}
+.home-table thead th:not(.home-table-topic-cell),
+.home-table .home-table-values td:not(.home-table-topic-cell) {
+  background-color: var(--color-background-card);
+}
+.home-table-topic-cell {
+  display: none;
+}
+/* Equal-height call-to-action buttons: the cells stretch to the row and
+   the buttons fill them. */
+.home-table .home-table-actions td {
+  height: 1px;
+  padding-block-start: var(--spacing-4);
+}
+.home-table .home-table-actions .astryx-button {
+  height: 100%;
+}
+@media (max-width: 899px) {
+  .home-table thead th:not(.home-table-topic-cell),
+  .home-table .home-table-values td:not(.home-table-topic-cell) {
+    border-block: var(--home-table-line);
+  }
+  .home-table thead th:nth-child(2),
+  .home-table .home-table-values td:nth-child(2) {
+    border-inline-start: var(--home-table-line);
+    border-start-start-radius: var(--home-table-radius);
+    border-end-start-radius: var(--home-table-radius);
+  }
+  .home-table thead th:last-child,
+  .home-table .home-table-values td:last-child {
+    border-inline-end: var(--home-table-line);
+    border-start-end-radius: var(--home-table-radius);
+    border-end-end-radius: var(--home-table-radius);
+  }
+  .home-table .home-table-topic td {
+    padding-block: var(--spacing-5) var(--spacing-2);
+  }
+}
+/* Phones: the table runs edge to edge so the three columns get the room,
+   and the boxes lose their side borders and rounding at the screen edge. */
+@media (max-width: 639px) {
+  .home-table {
+    --home-table-radius: 0;
+    margin-inline: calc(-1 * var(--spacing-4));
+  }
+  .home-table thead th:nth-child(2),
+  .home-table .home-table-values td:nth-child(2) {
+    border-inline-start: 0;
+  }
+  .home-table thead th:last-child,
+  .home-table .home-table-values td:last-child {
+    border-inline-end: 0;
+  }
+}
+@media (min-width: 900px) {
+  .home-table {
+    max-width: calc(900px - 2 * var(--spacing-4));
+  }
+  .home-table .home-table-topic {
+    display: none;
+  }
+  /* Astryx caps every cell at max-width: 0 (for truncation), so the topic
+     column gets an explicit width, sized for its longest label. */
+  .home-table .home-table-topic-cell {
+    display: table-cell;
+    width: 8.5rem;
+    min-width: 8.5rem;
+    max-width: none;
+    padding-inline-end: var(--spacing-6);
+  }
+  /* The empty corner above the topics covers them as the header sticks. */
+  .home-table thead .home-table-topic-cell {
+    background-color: var(--color-background-body);
+  }
+  .home-table thead th:not(.home-table-topic-cell) {
+    border-block: var(--home-table-line);
+  }
+  .home-table .home-table-values td:not(.home-table-topic-cell) {
+    border-bottom: var(--home-table-line);
+  }
+  .home-table thead th:nth-child(2),
+  .home-table .home-table-values td:nth-child(2) {
+    border-inline-start: var(--home-table-line);
+  }
+  .home-table thead th:last-child,
+  .home-table .home-table-values td:last-child {
+    border-inline-end: var(--home-table-line);
+  }
+  .home-table thead th:nth-child(2) {
+    border-start-start-radius: var(--home-table-radius);
+  }
+  .home-table thead th:last-child {
+    border-start-end-radius: var(--home-table-radius);
+  }
+  .home-table .home-table-values:nth-last-child(2) td:nth-child(2) {
+    border-end-start-radius: var(--home-table-radius);
+  }
+  .home-table .home-table-values:nth-last-child(2) td:last-child {
+    border-end-end-radius: var(--home-table-radius);
+  }
+}
+/* Narrow columns: hyphenate long words instead of splitting them anywhere,
+   and let the call-to-action labels wrap instead of being cut off. */
+.home-table td,
+.home-table td * {
+  word-break: normal;
+  overflow-wrap: anywhere;
+  hyphens: auto;
+}
+.home-table td .astryx-button {
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  white-space: normal;
+  text-align: center;
+}
+.home-table td .astryx-button * {
+  height: auto;
+  overflow: visible;
+  white-space: normal;
+}
+.home-logos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-3) var(--spacing-6);
+  list-style: none;
+  padding: 0;
+}
+.home-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-2);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  text-decoration: none;
+  transition: color var(--duration-fast);
+}
+.home-logo:hover {
+  color: var(--color-text-primary);
+}
+.home-logo-mark {
+  width: 1.25rem;
+  height: 1.25rem;
+  fill: currentColor;
+}
+/* Scrolls sideways on narrow phones rather than widening the page. */
+/* The picker sits top center in the figure, well clear of the diagram. */
+.home-carousel-picker {
+  width: fit-content;
+  max-width: 100%;
+  margin: var(--spacing-6) auto var(--spacing-10);
+  overflow-x: auto;
+}
+.home-carousel-tab-icon {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+}
+/* All slides share one grid cell, so the tallest sets the height and they
+   cross-fade in place. */
+.home-carousel-slides {
+  display: grid;
+  /* The figure is drawn narrow for phones; cap it so it isn't huge on desktop. */
+  max-width: 640px;
+  margin-inline: auto;
+}
+.home-carousel-slide {
+  grid-area: 1 / 1;
+  opacity: 0;
+  transition: opacity 600ms ease;
+  /* Keep every slide on its own compositing layer for good. Otherwise
+     Safari promotes a slide only while it fades, snaps that layer to whole
+     pixels and drops it afterwards, so the diagram jumps about 1px at the
+     start and end of each cross-fade. */
+  will-change: opacity;
+}
+.home-carousel-slide[data-active="true"] {
+  opacity: 1;
+}
+/* Only the visible diagram takes the pointer (and text selection). */
+.home-carousel-slide:not([data-active="true"]) {
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .home-carousel-slide {
+    transition: none;
+  }
+}
+.home-agent-prompt-wrap {
+  display: grid;
+  gap: var(--spacing-2);
+  width: 100%;
+  max-width: 40rem;
+}
+.home-agent-prompt-placeholder {
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-code);
+  font-size: 0.875rem;
+}
+.home-agent-prompt {
+  position: relative;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  background-color: var(--color-background-card);
+}
+.home-agent-prompt pre {
+  max-height: 24rem;
+  overflow: auto;
+  margin: 0;
+  padding: var(--spacing-4);
+  font-family: var(--font-family-code);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.home-agent-prompt .md-heading {
+  color: var(--color-syntax-keyword);
+  font-weight: 700;
+}
+.home-agent-prompt .md-marker {
+  color: var(--color-syntax-number);
+}
+.home-agent-prompt .md-code {
+  color: var(--color-syntax-string);
+}
+.home-agent-prompt .md-strong {
+  color: var(--color-syntax-property);
+  font-weight: 700;
+}
+.home-agent-prompt .md-link {
+  color: var(--color-syntax-function);
+}
+.home-agent-prompt .md-url {
+  color: var(--color-syntax-comment);
+}
+/* The placeholder line with the copy button beside it, above the prompt. */
+.home-agent-prompt-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spacing-3);
+}
+.home-agent-prompt-copy {
+  flex: none;
+}
+
+/* Blog index and posts (app/(home)/blog). */
+.blog-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  vertical-align: bottom;
+}
+.blog-author-avatar {
+  width: 1.25rem;
+  height: 1.25rem;
+  border-radius: 9999px;
+  object-fit: cover;
+  filter: grayscale(1);
+}
+/* A post's own byline: 1.5x the supporting text, 2x the avatar. */
+.blog-post-byline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.375rem;
+  font-size: calc(var(--text-supporting-size) * 1.5);
+  line-height: 1.4;
+}
+.blog-post-byline .blog-author {
+  gap: 0.625rem;
+}
+.blog-post-byline .blog-author-avatar {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+.blog-list {
+  border-top: 1px solid var(--color-border-emphasized);
+}
+.blog-list-item {
+  position: relative;
+  display: grid;
+  gap: var(--spacing-2);
+  padding-block: var(--spacing-6);
+  border-bottom: 1px solid var(--color-border);
+}
+@media (min-width: 768px) {
+  .blog-list-item {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    gap: var(--spacing-8);
+  }
+  .blog-list-meta {
+    grid-column: span 3;
+  }
+  .blog-list-body {
+    grid-column: span 8;
+  }
+}
+.blog-list-link {
+  text-decoration: none;
+}
+.blog-list-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.blog-list-item:hover .blog-list-link {
+  text-decoration: underline;
+}
+.blog-post-header {
+  max-width: 52rem;
+}
+.blog-post-hero {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius-container);
+  background-color: #000;
+}
+.blog-post-hero-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.blog-post-hero-text {
+  position: relative;
+  display: flex;
+  min-height: clamp(16rem, 36vw, 30rem);
+  max-width: 56rem;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--spacing-4);
+  padding: clamp(1.25rem, 3vw, 2.5rem);
+  /* The hero sits on a dark image in both themes. */
+  color: #fff;
+  text-shadow: 0 1px 12px rgb(0 0 0 / 0.6);
+}
+.blog-post-hero-description {
+  margin: 0;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: rgb(255 255 255 / 0.85);
+}
+.blog-post-layout {
+  display: grid;
+  /* minmax(0, …): wide code blocks scroll inside the column instead of
+     stretching it past the window. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-12);
+}
+@media (min-width: 1280px) {
+  .blog-post-layout {
+    grid-template-columns: minmax(0, 46rem) 15rem;
+    justify-content: space-between;
+  }
+  .blog-post-toc {
+    position: sticky;
+    top: 5rem;
+    align-self: start;
+  }
+}
+@media (max-width: 1279px) {
+  .blog-post-toc {
+    display: none;
+  }
+}
+
+/* Adopter quotes: one featured quote at statement size, the rest in a row. */
+.home-quotes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-12);
+}
+.home-quote {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--spacing-6);
+}
+.home-quote blockquote {
+  margin: 0;
+}
+.home-quote blockquote p {
+  font-size: var(--text-large-size);
+  line-height: 1.5;
+  color: var(--color-text-primary);
+}
+.home-quote-featured blockquote p {
+  max-width: 52rem;
+  font-size: clamp(1.5rem, 1.1rem + 1.4vw, 2.25rem);
+  line-height: 1.25;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+  /* Hang the opening quote mark so the text edge stays on the grid. */
+  text-indent: -0.4em;
+}
+.home-quote-row {
+  display: grid;
+  gap: var(--spacing-8);
+}
+@media (min-width: 768px) {
+  .home-quote-row {
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  }
+}
+.home-quote-row .home-quote {
+  border-top: 1px solid var(--color-border-emphasized);
+  padding-top: var(--spacing-5);
+}
+.home-quote-attribution {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-3);
+}
+.home-quote-source {
+  color: inherit;
+  text-decoration: none;
+}
+.home-quote-source:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.home-quote-portrait {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  background-color: var(--color-background-muted);
+  color: var(--color-text-secondary);
+  font-size: var(--text-supporting-size);
+  font-weight: 500;
+}
+.home-quote-portrait-avatar {
+  border-radius: 999px;
+}
+.home-quote-portrait-logo {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-element);
+  padding: var(--spacing-1-5);
+}
+.home-quote-portrait img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.home-quote-portrait-logo img {
+  object-fit: contain;
+  filter: grayscale(1);
+}
+
+/* Side nav links at body size; section headers keep the design system's size. */
+nav.astryx-side-nav .astryx-side-nav-item {
+  font-size: var(--text-body-size);
+  line-height: var(--text-body-leading);
+}
+
+/* Pricing tiers (components/home/pricing-table.tsx): a column per tier, its
+   rows aligned across tiers with subgrid; stacked tier by tier on phones. */
+.home-pricing {
+  /* Lots of air above and below so the tiers stand out from the heading
+     and the cost calculator. */
+  margin-block: 4rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--spacing-10);
+  font-size: var(--text-body-size);
+  color: var(--color-text-primary);
+}
+@media (min-width: 768px) {
+  .home-pricing {
+    margin-block: 7rem;
+  }
+}
+.home-pricing-tier {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 7;
+  row-gap: 0;
+}
+.home-pricing-head,
+.home-pricing-cell {
+  padding-block: var(--spacing-4);
+}
+.home-pricing-cell {
+  border-top: 1px solid var(--color-border);
+}
+.home-pricing-head {
+  padding-top: 0;
+}
+.home-pricing-name {
+  font-size: var(--text-large-size);
+  font-weight: 600;
+}
+.home-pricing-price {
+  font-family: var(--font-display);
+  font-size: 2.5rem;
+  line-height: 1.15;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: var(--spacing-2);
+}
+/* The call button spans the capitals of the price beside it, from the
+   top of its "L" to the baseline: the small button is the price's cap
+   height, and the same bottom margin centers it on the price's line. */
+.home-pricing .home-pricing-cta {
+  padding-inline: var(--spacing-4);
+}
+.home-pricing-action {
+  display: flex;
+  margin-bottom: var(--spacing-2);
+}
+.home-pricing-muted {
+  color: var(--color-text-secondary);
+}
+.home-pricing-term {
+  font: inherit;
+  color: inherit;
+  text-decoration: underline dashed;
+  text-underline-offset: 3px;
+  cursor: help;
+}
+/* A bracket under each pair of tiers, its hooks pointing up at them and its
+   label set into the bottom line. Two columns wide from 640px; on phones it
+   sits under the stacked pair and names the tiers. */
+.home-pricing-bracket {
+  position: relative;
+  height: 1.5rem;
+  /* Pulled up through the grid gap so it hugs the tiers above it. */
+  margin-top: calc(var(--spacing-2) - var(--spacing-10));
+  margin-bottom: var(--spacing-4);
+  border: 1.5px solid var(--color-text-secondary);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: center;
+}
+.home-pricing-bracket > span {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  transform: translate(-50%, 50%);
+  max-width: calc(100% - 4rem);
+  width: max-content;
+  padding-inline: var(--spacing-4);
+  background-color: var(--color-background-body);
+}
+@media (min-width: 640px) {
+  .home-pricing-bracket {
+    grid-column: span 2;
+  }
+  .home-pricing-bracket-tiers {
+    display: none;
+  }
+}
+@media (min-width: 1024px) {
+  .home-pricing-bracket {
+    grid-row: 8;
+    grid-column: 1 / span 2;
+    margin-top: var(--spacing-2);
+  }
+  .home-pricing-bracket:last-child {
+    grid-column: 3 / span 2;
+  }
+}
+@media (min-width: 640px) {
+  .home-pricing {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: var(--spacing-8);
+  }
+}
+@media (min-width: 1024px) {
+  .home-pricing {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 0;
+  }
+}

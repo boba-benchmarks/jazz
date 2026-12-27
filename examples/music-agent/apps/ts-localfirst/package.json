@@ -1,0 +1,19 @@
+{
+  "name": "music-agent-ts-localfirst",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsrs --noEmit",
+    "test": "vitest run",
+    "typecheck": "tsrs --noEmit"
+  },
+  "dependencies": {
+    "jazz-napi": "workspace:*",
+    "jazz-tools": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:default",
+    "vitest": "catalog:default",
+    "ws": "^8.19.0"
+  }
+}

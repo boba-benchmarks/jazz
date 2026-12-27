@@ -1,0 +1,13 @@
+{
+  "contentMappers": [{ "package": "@sveltejs/ts-content-mapper", "extensions": [".svelte"] }],
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src"]
+}

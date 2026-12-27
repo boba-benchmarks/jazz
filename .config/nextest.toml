@@ -1,0 +1,29 @@
+# `cargo nextest` is optional locally, but CI installs it.  This profile makes
+# a stuck Rust test name visible within a minute and terminates it one minute
+# later, instead of leaving the whole job to hit GitHub's job timeout.
+[profile.jazz]
+fail-fast = false
+slow-timeout = { period = "60s", terminate-after = 1 }
+
+# CI shares a 16-core host with independently scheduled jobs.  Compiling the
+# TypeScript correctness artifacts can briefly starve CPU-bound Rust tests, so
+# use a wider but still finite per-test watchdog there.  Local runs retain the
+# tighter jazz profile above for fast hang attribution.
+[profile.jazz-ci]
+fail-fast = false
+slow-timeout = { period = "180s", terminate-after = 1 }
+
+# Load measurements need the machine to themselves: they saturate a durable
+# store, which starves timing-sensitive tests running beside them.
+[[profile.default.overrides]]
+filter = 'test(host_work_waits_at_most_one_tick_under_write_load)'
+threads-required = 'num-test-threads'
+
+# Each profile's JUnit report (target/nextest/<profile>/junit.xml) records
+# retries; dev/gates/run-rust-tests.mjs lists every test that passed only on
+# a retry in the job summary ("Flaky passes"), so flakes stay tracked.
+[profile.jazz.junit]
+path = "junit.xml"
+
+[profile.jazz-ci.junit]
+path = "junit.xml"

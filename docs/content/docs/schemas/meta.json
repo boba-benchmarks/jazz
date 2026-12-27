@@ -1,0 +1,4 @@
+{
+  "title": "Schemas & Policies",
+  "pages": ["defining-tables", "column-types", "relationships", "policies", "migrations"]
+}

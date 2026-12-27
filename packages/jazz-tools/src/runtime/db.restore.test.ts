@@ -1,0 +1,46 @@
+import { expect, it } from "vitest";
+import { testApp } from "../testing/test-app.js";
+import { createDb } from "./default-create-db.js";
+import type { Db } from "./db.js";
+import { localAccountConfig } from "./testing/account-fixtures.js";
+import { startTestJazz } from "../testing/index.js";
+
+it.each(["standalone", "transaction"])(
+  "can delete a restored plaintext row (%s)",
+  async (mode) => {
+    const app = testApp({ tables: { notes: { columns: { title: "string" } } } });
+    const permissions = {
+      format: 1,
+      tables: { notes: { read: "true", insert: "true", update: "true", delete: "true" } },
+    };
+    const server = await startTestJazz({
+      app,
+      permissions,
+      coreOptions: { inMemory: true },
+    });
+    let db: Db | undefined;
+    try {
+      db = await createDb(await localAccountConfig(server.appId, server.url));
+      const note = await db.insert(app.notes, { title: "Original" }).wait({ tier: "global" });
+      await db.delete(app.notes, note.id).wait({ tier: "global" });
+      if (mode === "transaction") {
+        const tx = db.beginTransaction();
+        await tx.all(app.notes.includeDeleted().where({ id: note.id }), { tier: "remote" });
+        tx.restore(app.notes, note.id, { title: "Restored" });
+        await tx.commit().wait({ tier: "global" });
+      } else {
+        await db.restore(app.notes, note.id, { title: "Restored" }).wait({ tier: "global" });
+      }
+      expect(await db.one(app.notes.where({ id: note.id }), { tier: "remote" })).toEqual({
+        id: note.id,
+        title: "Restored",
+      });
+      await db.delete(app.notes, note.id).wait({ tier: "global" });
+      expect(await db.one(app.notes.where({ id: note.id }), { tier: "remote" })).toBeNull();
+    } finally {
+      await db?.shutdown();
+      await server.stop();
+    }
+  },
+  60_000,
+);

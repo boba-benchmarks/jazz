@@ -1,0 +1,173 @@
+---
+title: Column Types
+description: "Look up every column type of the schema.ts builders and what it maps to in TypeScript and SQL."
+reviewedAt: "b29b48d1a"
+---
+
+<include>../../partials/available-column-types.mdx</include>
+
+## Mergeable Text Columns
+
+By default, a string column keeps one value: when two people edit it at the same time from the same
+starting point, [one edit wins the whole field](/docs/recipes/local-first/local-first-data-model#concurrent-edits).
+For prose that several people edit at once, opt the column into a text merge strategy instead:
+
+```ts title="schema.ts"
+import { schema as s } from "jazz-tools";
+
+export const schema = s.defineSchema({
+  docs: s.table({
+    title: s.string(), // one value: a concurrent edit replaces it whole
+    body: s.string().merge("text"),
+    notes: s.string().merge("markdown"),
+    page: s.string().merge("html"),
+  }),
+});
+```
+
+The column still stores and syncs a plain string, so you read and write it like any other string,
+large values included. What changes is what happens when two people edit different parts of the
+text at once: Jazz merges the edits, so Alice adding a sentence at the top while Bob fixes a typo at
+the bottom keeps both changes.
+
+The three formats differ in the pieces the merge works on. When both people replace the same piece, one replacement wins it whole rather than mixing the two:
+
+| Strategy            | Kept whole                                                                                                                                                                                                               |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `merge("text")`     | Words, single spaces and punctuation marks. In scripts written without spaces (Chinese, Japanese, Thai and the like) and for emoji, each character. Accents, emoji modifiers and joined emoji stay with their character. |
+| `merge("markdown")` | Everything `text` keeps, plus runs of markup characters such as `**` or `##`, list markers like `1.`, and link targets like `](https://example.com)`.                                                                    |
+| `merge("html")`     | Everything `text` keeps, plus whole tags (`<p class="intro">`) and entities (`&amp;`).                                                                                                                                   |
+
+There is one finer case. When both people type into the same word at once, each only adding or deleting letters at one spot, that word merges by character and both keep what they typed. If one person changes "color" to "colour" while another changes it to "colors", the result is "colours". This applies to words written only in scripts whose letters stand alone (Latin, Greek, Cyrillic, Chinese, Japanese kana, Hangul and the like). A word in other scripts, or one holding an emoji or a curly apostrophe (`don’t`), is merged whole.
+
+The merge works on these pieces, not on a document tree: it keeps markup intact but does not check
+that the merged Markdown or HTML is well formed. See
+[Collaborative text editing](/docs/recipes/data-patterns/collaborative-text-editing) for how to use
+one with an editor.
+
+A text merge column can be optional (`s.string().optional().merge("text")`). `null` means no text
+yet, and an empty string is ordinary text:
+
+- Two people adding text to a `null` column at the same time both keep their text, the earlier write
+  first, just as they would on an empty string.
+- Clearing the column to `null` while someone else edits it is not merged: whichever write reaches
+  the server later wins the whole value.
+
+<Callout type="warn">
+  `merge("text")`, `merge("markdown")` and `merge("html")` are only valid on **string columns**:
+  `jazz-tools generate` refuses them on any other type. (`merge("counter")` merges an `s.int()`, and
+  `merge("g-set")` an `s.array(...)`.)
+</Callout>
+
+## Transformed Columns
+
+> **Experimental:** Transformed columns are an early API and may change in any beta release (see
+> [What beta means](/docs/operating/backups-and-upgrades#what-beta-means)).
+
+A transformed column is stored as one type while your app reads and writes it as another. Call
+`.transform(name, viewType)` on the column: the column's own type is the stored type, `viewType` is
+the type your app sees. Then implement the transform under that name in `jazz.computed.ts`:
+
+```ts title="schema.ts"
+import { schema as s } from "jazz-tools";
+
+export const schema = s.defineSchema({
+  tasks: s.table({
+    title: s.string(),
+    priority: s.int().transform("priorityLevel", s.enum("low", "medium", "high")),
+  }),
+});
+```
+
+```ts title="jazz.computed.ts"
+import type { AppTransforms } from "./jazz.generated";
+
+export const transforms = {
+  priorityLevel: {
+    from: (score) => (score >= 8 ? "high" : score >= 4 ? "medium" : "low"),
+    to: (priority) => ({ low: 1, medium: 5, high: 10 })[priority],
+  },
+} satisfies AppTransforms;
+```
+
+`from` converts a stored value into the value your app reads; `to` converts it back before inserts
+and updates. The view type carries no `.optional()`: the column says whether it is optional, and
+`null` is passed through. The generated bindings import `jazz.computed.ts`, so a transform the file
+declares but doesn't implement (or the other way round) fails to typecheck, and `bindApp` refuses
+it at runtime.
+
+With this schema, `priority` is stored as an `INTEGER`, but TypeScript treats it as
+`"low" | "medium" | "high"` when reading and writing rows:
+
+```ts
+const { value: created } = db.insert(app.tasks, {
+  title: "Write launch notes",
+  priority: "high",
+});
+
+db.update(app.tasks, created.id, {
+  priority: "medium",
+});
+
+const task = await db.one(app.tasks.where({ id: created.id }));
+task?.priority; // "low" | "medium" | "high"
+```
+
+Filters still use the stored column value, because arbitrary transforms cannot be translated into SQL predicates:
+
+```ts
+await db.all(app.tasks.where({ priority: { gte: 8 } }));
+```
+
+Each language implements the transforms itself; the stored values, migrations, permissions and
+indexes see only the stored type. Permissions can't refer to a transformed column's app-facing
+value.
+
+A transform converts one value on its own: it can't read other columns of the row. (alpha.65's
+`dependsOn` option is gone.) To derive a
+read-only value from several columns, use a computed field.
+
+## Computed Columns
+
+A computed field is derived from other columns when a row is read. It has no stored column and is
+read-only. Declare it among the table's columns with `s.computed(type, from)`, where `from` lists
+the columns it is computed from, and implement it in `jazz.computed.ts`:
+
+<include cwd lang="ts" meta='title="schema.ts"'>
+  ../examples/docs/todo-client-localfirst-ts/src/recipes/computed-columns/schema.ts#schema
+</include>
+
+```ts title="jazz.computed.ts"
+import type { AppComputed } from "./jazz.generated";
+
+export const computed = {
+  tasks: {
+    priority: (row) => (row.score >= 8 ? "high" : row.score >= 4 ? "medium" : "low"),
+  },
+} satisfies AppComputed;
+```
+
+The callback receives the `from` columns, read-only, with their app-facing values (after any
+column transforms). The returned row has a read-only `priority` property, typed `TaskPriority` in
+the generated module. The callback gets only the columns `from` names, so reading one it doesn't
+list is a type error.
+
+A file can declare both: export `computed` and `transforms` from the same `jazz.computed.ts`.
+
+Computed callbacks run synchronously in the TypeScript client and must be pure: do not mutate
+inputs or perform side effects. Jazz fetches the `from` columns whenever a read asks for the
+computed field, even when you don't select them, and leaves them out of the returned row unless you
+asked for them. Ordinary reads, transaction reads, included rows, relationship hops and
+subscriptions all do this; an update of a `from` column recomputes the result without writing a
+computed value.
+
+Reads use complete `from` values. To return a partial value alongside a computed field, pass the
+partial projection together with the computed field name, for example
+`app.tasks.select({ title: { from: 0, to: 10 } }, "priority")`. A computation reading `title`
+still receives the complete title, so listing a large text, JSON or byte column in `from` loads
+the entire value.
+
+Computed fields cannot be inserted, updated, filtered, sorted, indexed, used as relationship keys
+or used for branching. Filter and sort by stored columns. Permissions can't refer to computed
+fields; the ordinary permissions on their `from` columns still apply. Computed declarations don't
+change the stored schema, so adding or changing one needs no migration.

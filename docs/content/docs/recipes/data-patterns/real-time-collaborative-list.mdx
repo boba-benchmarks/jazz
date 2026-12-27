@@ -1,0 +1,48 @@
+---
+title: "Real-time collaborative list"
+description: "Build a list that several users subscribe to and see each other's changes in real time."
+reviewedAt: "b29b48d1a"
+---
+
+Every client subscribes to the same data and sees changes as they happen. This recipe shows the pattern end-to-end.
+
+## Schema
+
+A shared project with collaboratively-edited tasks.
+
+<include cwd lang="ts" meta='title="schema.ts"'>
+  ../examples/docs/todo-client-localfirst-react/src/recipes/collab-list/schema.ts#schema
+</include>
+
+## Permissions
+
+Project members can read, add and edit tasks. The creator can manage membership. Tasks inherit access from their project via `allowedTo`.
+
+The creator and members can read a project; only the creator can update it. Only the creator can
+add members. A membership row is readable by the project's creator and by the member it names.
+There are no `delete` rules, so projects, tasks and memberships can't be deleted.
+
+<include cwd lang="ts" meta='title="schema.ts"'>
+  ../examples/docs/todo-client-localfirst-react/src/recipes/collab-list/schema.ts#permissions
+</include>
+
+See [Declarative Permissions](/docs/schemas/policies) for `exists`, `anyOf` and `allowedTo`.
+
+## Subscribing to shared data
+
+When multiple clients subscribe to the same query, they all see each other's changes in real-time.
+
+<include cwd lang="tsx" meta='title="ProjectTasks.tsx"'>
+  ../examples/docs/todo-client-localfirst-react/src/collab-list-snippets.tsx#collab-subscribe
+</include>
+
+When Alice inserts a task it appears in her UI instantly, syncs to the server, and the server pushes it to Bob&hairsp;—&hairsp;whose `useAll` subscription re-renders automatically.
+
+<Accordions type="single">
+<Accordion title="How sync and conflicts work">
+When two users edit the same row concurrently, Jazz merges per column. Each column resolves independently, so if Alice updates `title` while Bob updates `done`, both changes are preserved. If they both update `title`, [the edit the server receives last wins](/docs/recipes/local-first/how-sync-works#concurrent-edits) and the other is kept in the row's history.
+
+For most applications this is the right default. See [How sync works](/docs/how-jazz-works) for more detail.
+
+</Accordion>
+</Accordions>

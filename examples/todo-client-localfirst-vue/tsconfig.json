@@ -1,0 +1,16 @@
+{
+  "contentMappers": [{ "package": "@vue/content-mapper", "extensions": [".vue"] }],
+  "compilerOptions": {
+    "target": "ES2020",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "jsx": "preserve",
+    "isolatedModules": true,
+    "useDefineForClassFields": true
+  },
+  "include": ["src", "src/**/*.vue"]
+}

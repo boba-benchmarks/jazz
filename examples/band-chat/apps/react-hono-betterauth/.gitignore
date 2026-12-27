@@ -1,0 +1,10 @@
+node_modules
+dist
+.env
+.env*.local
+.jazz
+test-results
+playwright-report
+.wrangler/
+.wrangler-dist/
+.dev.vars

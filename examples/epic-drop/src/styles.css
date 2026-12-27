@@ -1,0 +1,33 @@
+/* Layout and component styling comes from Astryx and the Jazz theme. These
+   rules cover the few native elements EpicDrop renders itself. */
+
+body {
+  margin: 0;
+  background: var(--color-background-body);
+}
+
+/* Tree rows and folder rows accept dropped files and app items. */
+.drop-target {
+  display: inline-flex;
+  min-width: 0;
+  border-radius: var(--radius-inner);
+  outline: var(--border-width) dashed transparent;
+  outline-offset: var(--spacing-0-5);
+}
+.drop-target[data-over] {
+  outline-color: var(--color-accent);
+  background: var(--color-accent-muted);
+}
+
+.preview-media {
+  display: block;
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+  border: 0;
+  border-radius: var(--radius-element);
+  background: var(--color-background-muted);
+}
+.preview-document {
+  height: 60vh;
+}

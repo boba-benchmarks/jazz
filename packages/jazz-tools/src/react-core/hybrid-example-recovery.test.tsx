@@ -1,0 +1,188 @@
+import React from "react";
+import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountManager } from "../accounts/state.js";
+import { createJazzSessionOwner, type SessionCore } from "../session/state.js";
+import { makeFakeAccount, makeFakeClient } from "./test-utils.js";
+
+import { JazzSessionProvider } from "./session.js";
+function TestAppProvider(
+  props: Pick<
+    React.ComponentProps<typeof JazzSessionProvider>,
+    "children" | "signedOut" | "loading" | "error"
+  >,
+) {
+  return <JazzSessionProvider {...props} config={{}} openCore={async () => fixture.session!} />;
+}
+const fixture = vi.hoisted(() => ({
+  session: undefined as SessionCore<ReturnType<typeof makeFakeClient>> | undefined,
+  signedIn: false,
+  signOutCalls: 0,
+  failSignOut: false,
+  mounts: 0,
+}));
+vi.mock("jazz-tools/react", async () => ({
+  ...(await import("../react/index.js")),
+  JazzProvider: ({
+    children,
+    signedOut,
+    loading,
+    error,
+  }: React.PropsWithChildren<{
+    signedOut: React.ReactNode;
+    loading: React.ReactNode;
+    error: React.ReactNode;
+  }>) => (
+    <TestAppProvider children={children} signedOut={signedOut} loading={loading} error={error} />
+  ),
+}));
+function providerSignOut() {
+  fixture.signOutCalls++;
+  if (fixture.failSignOut) {
+    fixture.failSignOut = false;
+    return false;
+  }
+  fixture.signedIn = false;
+  return true;
+}
+vi.mock("../../../../examples/auth-simple-chat/src/api.js", () => ({
+  fetchSignedInUser: async () => (fixture.signedIn ? { username: "member", role: "member" } : null),
+  requestSignIn: async () => {
+    fixture.signedIn = true;
+    return { username: "member", role: "member" };
+  },
+  requestSignUp: async () => {
+    fixture.signedIn = true;
+    return { username: "member", role: "member" };
+  },
+  requestSignOut: async () => {
+    if (!providerSignOut()) throw new Error("provider signout unavailable");
+  },
+}));
+vi.mock("../../../../examples/auth-betterauth-chat/src/lib/auth-client", () => ({
+  authClient: {
+    getSession: async () => ({ data: fixture.signedIn ? { user: { id: "member" } } : null }),
+    signIn: {
+      email: async () => {
+        fixture.signedIn = true;
+        return {};
+      },
+    },
+    signUp: {
+      email: async () => {
+        fixture.signedIn = true;
+        return {};
+      },
+    },
+    signOut: async () =>
+      providerSignOut() ? {} : { error: { message: "provider signout unavailable" } },
+  },
+}));
+function AuthCard({
+  onSignUp,
+  onSignOut,
+}: {
+  onSignUp(email: string, password: string): Promise<void>;
+  onSignOut(): Promise<void>;
+}) {
+  React.useEffect(() => {
+    fixture.mounts++;
+  }, []);
+  return (
+    <>
+      <button onClick={() => void onSignUp("member@example.com", "password").catch(() => {})}>
+        Sign up
+      </button>
+      <button onClick={() => void onSignOut().catch(() => {})}>Sign out</button>
+    </>
+  );
+}
+vi.mock("../../../../examples/auth-simple-chat/src/AuthCard.js", () => ({ AuthCard }));
+vi.mock("../../../../examples/auth-betterauth-chat/src/AuthCard", () => ({ AuthCard }));
+vi.mock("../../../../examples/auth-simple-chat/src/ChatPanel.js", () => ({
+  ChatPanel: () => null,
+}));
+vi.mock("../../../../examples/auth-betterauth-chat/src/ChatPanel", () => ({
+  ChatPanel: () => null,
+}));
+// Exercise the actual app entry points without pulling their separately checked
+// source trees into the SDK TypeScript project's rootDir.
+const customEntry = new URL("../../../../examples/auth-simple-chat/src/App.tsx", import.meta.url)
+  .pathname;
+const betterAuthEntry = new URL(
+  "../../../../examples/auth-betterauth-chat/app/page.tsx",
+  import.meta.url,
+).pathname;
+const { App: CustomAuthApp }: { App: React.ComponentType } = await import(customEntry);
+const { default: BetterAuthApp }: { default: React.ComponentType } = await import(betterAuthEntry);
+
+beforeEach(() => {
+  fixture.signedIn = false;
+  fixture.signOutCalls = 0;
+  fixture.failSignOut = false;
+  fixture.mounts = 0;
+});
+afterEach(async () => {
+  cleanup();
+  await fixture.session?.close();
+  fixture.session = undefined;
+});
+async function setup() {
+  const account = makeFakeAccount();
+  const enroll = vi.fn(async () => account);
+  const link = vi.fn(async () => account);
+  const createLocal = vi.fn(() => account);
+  const accounts = new AccountManager(
+    {
+      createLocalFirst: createLocal,
+      restoreLocalFirst: () => account,
+      loginWithBackend: enroll,
+      linkWithBackend: link,
+      logout() {},
+    },
+    account,
+  );
+  fixture.session = await createJazzSessionOwner({
+    accounts,
+    async openClient() {
+      return makeFakeClient({ authMode: "device-account", userId: "guest", claims: {} });
+    },
+  });
+  return { enroll, link, createLocal };
+}
+for (const [name, App] of [
+  ["custom auth", CustomAuthApp],
+  ["Better Auth", BetterAuthApp],
+] as const) {
+  describe(`${name} actual app with JazzProvider`, () => {
+    it("retries failed signup linking after ready/fallback remount without enrolling", async () => {
+      const { enroll, link } = await setup();
+      link.mockRejectedValueOnce(new Error("link unavailable"));
+      const view = render(<App />);
+      fireEvent.click(await view.findByText("Sign up"));
+      await waitFor(() => expect(view.getByText("link unavailable")).toBeDefined());
+      fireEvent.click(view.getByText("Retry"));
+      await waitFor(() => expect(link).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(view.queryByRole("alert")).toBeNull());
+      expect(fixture.mounts).toBeGreaterThanOrEqual(2);
+      expect(enroll).not.toHaveBeenCalled();
+    });
+    it("retries provider signout after Jazz detaches without logging in again", async () => {
+      const { enroll, link, createLocal } = await setup();
+      const view = render(<App />);
+      fireEvent.click(await view.findByText("Sign up"));
+      await waitFor(() => expect(link).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(fixture.session?.getSnapshot().status).toBe("ready"));
+      fixture.failSignOut = true;
+      fireEvent.click(view.getByText("Sign out"));
+      await waitFor(() => expect(view.getByText("provider signout unavailable")).toBeDefined());
+      expect(fixture.session?.getSnapshot().status).toBe("signed-out");
+      expect(view.queryByText("Sign out")).toBeNull();
+      fireEvent.click(view.getByText("Retry"));
+      await waitFor(() => expect(fixture.signOutCalls).toBe(2));
+      await waitFor(() => expect(view.getByText("Sign out")).toBeDefined());
+      expect(createLocal).toHaveBeenCalledTimes(1);
+      expect(enroll).not.toHaveBeenCalled();
+    });
+  });
+}
