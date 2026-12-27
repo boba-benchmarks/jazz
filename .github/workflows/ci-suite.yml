@@ -128,8 +128,8 @@ jobs:
             const omit = await new BaseSequencer(ctx).shard(files);
             // Vitest CLI exclusions replace the config list, not append to it.
             const paths = [...ctx.config.exclude, ...omit.map(file => relative(ctx.config.root, file.moduleId))];
-            if (files.length !== 53 || ctx.config.exclude.length !== 3 ||
-                omit.length !== (other === 1 ? 27 : 26) || new Set(paths).size !== paths.length ||
+            if (files.length !== 55 || ctx.config.exclude.length !== 3 ||
+                omit.length !== (other === 1 ? 28 : 27) || new Set(paths).size !== paths.length ||
                 paths.some(p => !/^tests\/browser\/[a-zA-Z0-9._/-]+\.test\.tsx?$/.test(p)))
               throw new Error('Unexpected jazz-tools browser shard');
             appendFileSync(process.env.GITHUB_OUTPUT, 'args=' + paths.map(p => '--exclude=' + p).join(' ') + '\n');
